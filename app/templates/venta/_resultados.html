@@ -1,0 +1,73 @@
+{% if busqueda.q %}
+<p class="venta-busqueda-total">{{ busqueda.total }} coincidencia{% if busqueda.total != 1 %}s{% endif %}</p>
+{% if busqueda.resultados %}
+<ul class="venta-filas">
+    {% for item in busqueda.resultados %}
+    <li>
+        <div class="venta-fila-info">
+            <strong class="venta-fila-nombre">{{ item.descripcion }}</strong>
+            {% if item.marca or item.presentacion %}
+            <p class="venta-fila-secundario">
+                {% if item.marca %}Marca: {{ item.marca }}{% endif %}
+                {% if item.marca and item.presentacion %} · {% endif %}
+                {% if item.presentacion %}{{ item.presentacion }}{% endif %}
+            </p>
+            {% endif %}
+            <p class="venta-fila-comercial">
+                <span>{{ item.precio_mostrar }}</span>
+                {% if item.puede_agregar %}
+                <span>Disponible: {{ item.stock_actual }}</span>
+                {% else %}
+                <span class="venta-estado">{{ item.bloqueo }}</span>
+                {% endif %}
+            </p>
+        </div>
+        {% if item.puede_agregar %}
+        <form method="post" action="{{ url_for('venta.agregar', vista='actual') }}">
+            {{ form_linea.hidden_tag() }}
+            <input type="hidden" name="producto_id" value="{{ item.producto_id }}">
+            <div class="venta-cantidad" data-stock="{{ item.stock_actual }}">
+                <button type="button" data-paso="-1" aria-label="Disminuir cantidad" aria-disabled="false">−</button>
+                <label class="venta-sr" for="agregar-{{ item.producto_id }}">Cantidad</label>
+                <input id="agregar-{{ item.producto_id }}" name="cantidad" value="1" inputmode="numeric" min="0" max="{{ item.stock_actual }}">
+                <button type="button" data-paso="1" aria-label="Aumentar cantidad" {% if item.stock_actual <= 1 %}disabled aria-disabled="true"{% else %}aria-disabled="false"{% endif %}>+</button>
+            </div>
+            <button type="submit" class="button">Agregar</button>
+        </form>
+        {% elif item.stock_actual is none or item.stock_actual == 0 %}
+        <form class="venta-stock" method="post" action="{{ url_for('venta.stock_inicial' if item.stock_actual is none else 'venta.reposicion', producto_id=item.producto_id, q=busqueda.q, pagina=busqueda.pagina, vista='actual') }}">
+            {{ form_linea.hidden_tag() }}
+            <label>
+                {% if item.stock_actual is none %}Stock inicial{% else %}Cantidad a reponer{% endif %}
+                <input name="cantidad" value="" inputmode="decimal" autocomplete="off">
+            </label>
+            {% if item.tipo_venta == 'PESO' %}
+            <label>
+                Unidad
+                <select name="unidad_entrada">
+                    <option value="G">Gramos</option>
+                    <option value="KG">Kilogramos</option>
+                </select>
+            </label>
+            {% endif %}
+            <button type="submit" class="button button-secondary">{% if item.stock_actual is none %}Registrar stock inicial{% else %}Reponer stock{% endif %}</button>
+        </form>
+        {% endif %}
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="muted venta-busqueda-vacio">No se encontraron productos con esa búsqueda.</p>
+{% endif %}
+{% if busqueda.paginas > 1 %}
+<div class="venta-paginas">
+    {% if busqueda.pagina > 1 %}
+    <a href="{{ url_for('venta.inicio', q=busqueda.q, pagina=busqueda.pagina - 1, vista='actual') }}" data-pagina="{{ busqueda.pagina - 1 }}">Anterior</a>
+    {% endif %}
+    <span>Página {{ busqueda.pagina }} de {{ busqueda.paginas }}</span>
+    {% if busqueda.pagina < busqueda.paginas %}
+    <a href="{{ url_for('venta.inicio', q=busqueda.q, pagina=busqueda.pagina + 1, vista='actual') }}" data-pagina="{{ busqueda.pagina + 1 }}">Siguiente</a>
+    {% endif %}
+</div>
+{% endif %}
+{% endif %}

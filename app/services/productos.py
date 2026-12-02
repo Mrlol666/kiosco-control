@@ -5,6 +5,7 @@ from math import ceil
 
 from app.db import begin_immediate, commit_transaccion, rollback_transaccion
 from app.repositories import productos as productos_repo
+from app.services.nombres_comerciales import marca_visible
 
 TIPOS_VENTA = {"UNIDAD", "PESO"}
 ESTADOS = {"activos", "inactivos", "todos"}
@@ -217,6 +218,7 @@ def _presentar_listado(fila: dict) -> dict:
     item["codigo_interno"] = _es_codigo_interno(
         item["codigo_ean"], item.get("origen_catalogo")
     )
+    item["marca_mostrar"] = marca_visible(item.get("marca"), item.get("codigo_ean"))
     return item
 
 

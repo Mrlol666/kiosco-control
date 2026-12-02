@@ -1,18 +1,26 @@
 from __future__ import annotations
 
+import re
+import unicodedata
 from decimal import Decimal, InvalidOperation
 
 from app.db import begin_immediate, commit_transaccion, rollback_transaccion
 from app.repositories import venta as venta_repo
-from app.services.productos import (
-    ProductoError,
-    actualizar_precio_venta,
-    format_precio,
-    patron_like,
-)
+from app.services.nombres_comerciales import marca_visible, texto_marcas
+from app.services.productos import ProductoError, actualizar_precio_venta, format_precio
 from app.tiempo import ahora_local
 
 CLAVE_SESION = "carrito_activo_id"
+TAMANIO_BUSQUEDA = 12
+SUSTITUCIONES = {
+    "gasosa": "gaseosa",
+    "gaseo": "gaseosa",
+    "shampu": "champu",
+    "shampoo": "champu",
+    "shampo": "champu",
+    "sprit": "sprite",
+    "fideo": "fideos",
+}
 
 
 class VentaError(Exception):
@@ -49,7 +57,17 @@ def agregar_producto(carrito_id: int, producto_id: int, cantidad) -> None:
     _ejecutar(operacion)
 
 
-def editar_cantidad(carrito_id: int, producto_id: int, cantidad) -> None:
+def editar_cantidad(carrito_id: int, producto_id: int, cantidad) -> str:
+    if _es_cero(cantidad):
+        def quitar() -> None:
+            _requerir_en_curso(carrito_id)
+            if venta_repo.obtener_linea(carrito_id, producto_id) is None:
+                raise VentaError("Ese producto no está en el carrito.")
+            venta_repo.quitar_linea(carrito_id, producto_id)
+
+        _ejecutar(quitar)
+        return "quitado"
+
     pedida = _cantidad_unidad(cantidad)
 
     def operacion() -> None:
@@ -62,6 +80,7 @@ def editar_cantidad(carrito_id: int, producto_id: int, cantidad) -> None:
         venta_repo.guardar_cantidad(carrito_id, producto_id, pedida)
 
     _ejecutar(operacion)
+    return "actualizada"
 
 
 def quitar_producto(carrito_id: int, producto_id: int) -> None:
@@ -79,6 +98,7 @@ def cancelar_activo(carrito_id: int, *, confirmar: bool) -> None:
     def operacion() -> None:
         _requerir_en_curso(carrito_id)
         venta_repo.vaciar_lineas(carrito_id)
+        venta_repo.limpiar_etiqueta(carrito_id)
 
     _ejecutar(operacion)
 
@@ -90,7 +110,12 @@ def dejar_pendiente(carrito_id: int, etiqueta=None) -> int:
         _requerir_en_curso(carrito_id)
         if venta_repo.contar_lineas(carrito_id) == 0:
             raise VentaError("El carrito está vacío. No hay una venta para dejar pendiente.")
-        venta_repo.marcar_pendiente(carrito_id, ahora_local(), texto)
+        venta_repo.marcar_pendiente(
+            carrito_id,
+            ahora_local(),
+            texto,
+            actualizar_etiqueta=True,
+        )
         return venta_repo.crear_carrito(ahora_local())
 
     return _ejecutar(operacion)
@@ -144,24 +169,52 @@ def actualizar_precio(producto_id: int, precio) -> None:
         raise VentaError(error.mensajes) from None
 
 
-def buscar(q=None, categoria=None, limite: int = 20) -> dict:
+def buscar(q=None, categoria=None, pagina=1, tamanio: int = TAMANIO_BUSQUEDA) -> dict:
     consulta = (q or "").strip()
     categoria_texto = (categoria or "").strip()
     if not consulta and not categoria_texto:
-        return {"resultados": [], "recortado": False, "q": "", "categoria": ""}
-    filas = venta_repo.buscar_productos(
-        patron_like(consulta) if consulta else None,
-        categoria_texto or None,
-        limite + 1,
+        return _busqueda_vacia(consulta, categoria_texto)
+    ordenados = ordenar_busqueda(
+        venta_repo.listar_activos_busqueda(),
+        consulta,
+        categoria_texto,
     )
-    recortado = len(filas) > limite
-    items = [_presentar_busqueda(fila) for fila in filas[:limite]]
+    tamanio = tamanio if tamanio > 0 else TAMANIO_BUSQUEDA
+    pagina = pagina if isinstance(pagina, int) and pagina > 0 else 1
+    total = len(ordenados)
+    paginas = ceil_div(total, tamanio)
+    if paginas and pagina > paginas:
+        pagina = paginas
+    inicio = (pagina - 1) * tamanio
     return {
-        "resultados": items,
-        "recortado": recortado,
+        "resultados": [_presentar_busqueda(fila) for fila in ordenados[inicio : inicio + tamanio]],
+        "total": total,
+        "pagina": pagina if total else 0,
+        "paginas": paginas,
+        "tamanio": tamanio,
+        "recortado": pagina < paginas,
         "q": consulta,
         "categoria": categoria_texto,
     }
+
+
+def ordenar_busqueda(filas: list[dict], consulta: str, categoria: str = "") -> list[dict]:
+    categoria_norm = _normalizar(categoria)
+    consulta_norm = _normalizar(consulta)
+    puntuados = []
+    for fila in filas:
+        if categoria_norm and _normalizar(fila.get("categoria")) != categoria_norm:
+            continue
+        nivel = _nivel_coincidencia(consulta_norm, fila)
+        if consulta_norm and nivel is None:
+            continue
+        if not consulta_norm and not categoria_norm:
+            continue
+        if nivel is None:
+            nivel = 300
+        puntuados.append((*_clave_orden(nivel, fila, _tokens(consulta_norm)), fila))
+    puntuados.sort()
+    return [item[-1] for item in puntuados]
 
 
 def listar_categorias() -> list[str]:
@@ -183,6 +236,8 @@ def leer(carrito_id: int) -> dict:
         "lineas": lineas,
         "total": total,
         "total_mostrar": format_precio(total),
+        "productos_distintos": len(lineas),
+        "unidades": sum(linea["cantidad"] for linea in lineas),
         "requiere_correccion": any(linea["aviso_stock"] for linea in lineas),
     }
 
@@ -241,7 +296,11 @@ def _presentar_linea(fila: dict) -> dict:
     return {
         "producto_id": fila["producto_id"],
         "descripcion": fila["descripcion"],
+        "marca": _marca_visible_de(fila),
+        "presentacion": _presentacion(fila),
+        "detalle": _detalle_visible(fila),
         "cantidad": cantidad,
+        "puede_aumentar": _puede_aumentar(cantidad, fila),
         "precio_venta_actual": None if precio is None else float(precio),
         "precio_mostrar": format_precio(precio),
         "stock_actual": None if fila["stock_actual"] is None else _entero(fila["stock_actual"]),
@@ -269,7 +328,7 @@ def _resumen_pendiente(carrito: dict) -> dict:
         "total": lectura["total"],
         "total_mostrar": lectura["total_mostrar"],
         "titulo": _titulo_pendiente(carrito.get("etiqueta"), carrito.get("pendiente_en")),
-        "resumen": [linea["descripcion"] for linea in lectura["lineas"][:3]],
+        "resumen": [_resumen_linea(linea) for linea in lectura["lineas"][:3]],
         "restantes": max(0, len(lectura["lineas"]) - 3),
         "lineas": lectura["lineas"],
         "requiere_correccion": lectura["requiere_correccion"],
@@ -302,12 +361,227 @@ def _presentar_busqueda(fila: dict) -> dict:
     return {
         "producto_id": fila["producto_id"],
         "descripcion": fila["descripcion"],
-        "marca": fila["marca"] or "",
+        "detalle": _detalle_visible(fila),
+        "marca": _marca_visible_de(fila),
+        "presentacion": _presentacion(fila),
+        "tipo_venta": fila.get("tipo_venta"),
         "precio_mostrar": format_precio(fila["precio_venta_actual"]),
         "stock_actual": stock,
         "puede_agregar": bloqueo is None,
         "bloqueo": bloqueo,
     }
+
+
+def _busqueda_vacia(consulta: str, categoria: str) -> dict:
+    return {
+        "resultados": [],
+        "total": 0,
+        "pagina": 0,
+        "paginas": 0,
+        "tamanio": TAMANIO_BUSQUEDA,
+        "recortado": False,
+        "q": consulta,
+        "categoria": categoria,
+    }
+
+
+def ceil_div(total: int, tamanio: int) -> int:
+    if total <= 0:
+        return 0
+    return (total + tamanio - 1) // tamanio
+
+
+def _normalizar(valor) -> str:
+    if valor is None:
+        return ""
+    texto = unicodedata.normalize("NFD", str(valor))
+    texto = "".join(caracter for caracter in texto if unicodedata.category(caracter) != "Mn")
+    texto = texto.lower().replace("\u00a0", " ")
+    caracteres = []
+    indice = 0
+    while indice < len(texto):
+        caracter = texto[indice]
+        if caracter == "," and indice > 0 and indice + 1 < len(texto) and texto[indice - 1].isdigit() and texto[indice + 1].isdigit():
+            caracteres.append(".")
+        elif caracter.isalnum() or caracter == ".":
+            caracteres.append(caracter)
+        else:
+            caracteres.append(" ")
+        indice += 1
+    texto = "".join(caracteres)
+    texto = re.sub(r"(\d)([a-z])", r"\1 \2", texto)
+    texto = re.sub(r"([a-z])(\d)", r"\1 \2", texto)
+    return " ".join(texto.split())
+
+
+def _marca_visible_de(fila: dict) -> str:
+    return marca_visible(fila.get("marca"), fila.get("codigo_ean"))
+
+
+def _resumen_linea(linea: dict) -> str:
+    marca = (linea.get("marca") or "").strip()
+    if marca:
+        return f"{linea['descripcion']} · {marca}"
+    return linea["descripcion"]
+
+
+def _puede_aumentar(cantidad: int, fila: dict) -> bool:
+    if fila.get("activo") == 0 or fila.get("tipo_venta") not in (None, "UNIDAD"):
+        return False
+    if fila.get("precio_venta_actual") is None or fila.get("stock_actual") is None:
+        return False
+    disponible = _entero(fila["stock_actual"])
+    return disponible > 0 and cantidad < disponible
+
+
+def _clave_orden(nivel: int, fila: dict, consulta_tokens: list[str]) -> tuple:
+    disponible = 0 if _esta_disponible(fila) else 1
+    nombre = _normalizar(fila.get("descripcion"))
+    identificador = fila["producto_id"]
+    if len(consulta_tokens) >= 2:
+        return (nivel, disponible, nombre, identificador)
+    banda = 0 if nivel <= 200 else 1
+    return (banda, disponible, nivel, nombre, identificador)
+
+
+def _detalle_visible(fila: dict) -> str:
+    partes = []
+    marca = _marca_visible_de(fila)
+    if marca:
+        partes.append(marca)
+    presentacion = _presentacion(fila)
+    if presentacion:
+        partes.append(presentacion)
+    return " · ".join(partes)
+
+
+def _presentacion(fila: dict) -> str:
+    cantidad = fila.get("cantidad_presentacion")
+    if cantidad is None:
+        return ""
+    numero = Decimal(str(cantidad))
+    if numero == numero.to_integral_value():
+        texto = str(int(numero))
+    else:
+        texto = format(numero, "f").rstrip("0").rstrip(".").replace(".", ",")
+    unidad = (fila.get("unidad_presentacion") or "").strip()
+    if unidad:
+        return f"{texto} {unidad.lower()}"
+    return texto
+
+
+def _texto_busqueda(fila: dict) -> str:
+    presentacion = _presentacion(fila)
+    return _normalizar(
+        " ".join(
+            parte
+            for parte in (
+                fila.get("descripcion"),
+                texto_marcas(fila.get("marca"), fila.get("codigo_ean")),
+                fila.get("categoria"),
+                presentacion,
+            )
+            if parte
+        )
+    )
+
+
+def _marcas_normalizadas(fila: dict) -> set[str]:
+    original = _normalizar(fila.get("marca"))
+    visible = _normalizar(_marca_visible_de(fila))
+    return {marca for marca in (original, visible) if marca}
+
+
+def _es_cero(valor) -> bool:
+    if valor is None or str(valor).strip() == "":
+        return False
+    limpio = str(valor).strip().replace(",", ".")
+    if limpio.startswith("+"):
+        limpio = limpio[1:]
+    try:
+        numero = Decimal(limpio)
+    except InvalidOperation:
+        return False
+    return numero == 0
+
+
+def _tokens(texto: str) -> list[str]:
+    return [SUSTITUCIONES.get(token, token) for token in _normalizar(texto).split() if token]
+
+
+def _esta_disponible(fila: dict) -> bool:
+    if fila.get("tipo_venta") != "UNIDAD" or fila.get("precio_venta_actual") is None:
+        return False
+    if fila.get("stock_actual") is None:
+        return False
+    return _entero(fila["stock_actual"]) > 0
+
+
+def _nivel_coincidencia(consulta: str, fila: dict) -> int | None:
+    if not consulta:
+        return None
+    nombre = _normalizar(fila.get("descripcion"))
+    marcas = _marcas_normalizadas(fila)
+    texto = " ".join(_tokens(_texto_busqueda(fila)))
+    consulta_tokens = _tokens(consulta)
+    consulta_unida = " ".join(consulta_tokens)
+    if consulta_unida == nombre:
+        return 0
+    if consulta_unida in marcas:
+        return 50
+    if nombre.startswith(consulta_unida) or any(marca.startswith(consulta_unida) for marca in marcas):
+        return 100
+    if _tokens_presentes(consulta_tokens, texto):
+        return 200
+    if _tokens_aproximados(consulta_tokens, texto):
+        return 400
+    return None
+
+
+def _tokens_presentes(tokens: list[str], texto: str) -> bool:
+    palabras = texto.split()
+    return all(_token_en_texto(token, palabras) for token in tokens)
+
+
+def _token_en_texto(token: str, palabras: list[str]) -> bool:
+    if token in palabras:
+        return True
+    if len(token) >= 4 and any(token in palabra for palabra in palabras):
+        return True
+    if token == "zero" and "azucar" in palabras:
+        return True
+    return False
+
+
+def _tokens_aproximados(tokens: list[str], texto: str) -> bool:
+    palabras = texto.split()
+    for token in tokens:
+        if token in palabras:
+            continue
+        if len(token) < 5:
+            return False
+        if not any(_parecido(token, palabra) for palabra in palabras):
+            return False
+    return True
+
+
+def _parecido(izquierdo: str, derecho: str) -> bool:
+    if len(derecho) < 5 or izquierdo[:3] != derecho[:3]:
+        return False
+    return _distancia(izquierdo, derecho) == 1
+
+
+def _distancia(izquierdo: str, derecho: str) -> int:
+    if abs(len(izquierdo) - len(derecho)) > 1:
+        return 2
+    anterior = list(range(len(derecho) + 1))
+    for i, letra_a in enumerate(izquierdo, start=1):
+        actual = [i]
+        for j, letra_b in enumerate(derecho, start=1):
+            costo = 0 if letra_a == letra_b else 1
+            actual.append(min(actual[j - 1] + 1, anterior[j] + 1, anterior[j - 1] + costo))
+        anterior = actual
+    return anterior[-1]
 
 
 def _cantidad_unidad(valor) -> int:

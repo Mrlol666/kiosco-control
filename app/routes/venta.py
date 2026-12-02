@@ -1,7 +1,9 @@
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
 from app.forms import LineaVentaForm, PendienteVentaForm, PrecioVentaForm
+from app.services import inventario as inventario_service
 from app.services import venta as venta_service
+from app.services.inventario import InventarioError
 from app.services.venta import CLAVE_SESION, VentaError
 
 bp = Blueprint("venta", __name__, url_prefix="/venta")
@@ -32,8 +34,8 @@ def _confirmado(valor) -> bool:
 def _contexto_busqueda() -> dict:
     return {
         "q": (request.values.get("q") or "").strip(),
-        "categoria": (request.values.get("categoria") or "").strip(),
         "vista": "pendientes" if request.values.get("vista") == "pendientes" else "actual",
+        "pagina": (request.values.get("pagina") or "").strip(),
     }
 
 
@@ -59,8 +61,7 @@ def inicio():
         "venta/index.html",
         carrito=carrito,
         pendientes=pendientes,
-        busqueda=venta_service.buscar(contexto["q"], contexto["categoria"]),
-        categorias=venta_service.listar_categorias(),
+        busqueda=venta_service.buscar(contexto["q"], pagina=_pagina()),
         form_linea=LineaVentaForm(),
         form_pendiente=PendienteVentaForm(),
         form_precio=PrecioVentaForm(),
@@ -68,6 +69,18 @@ def inicio():
         pendiente_id=_entero(request.args.get("pendiente")),
         precio_id=_entero(request.args.get("precio")),
         **contexto,
+    )
+
+
+@bp.get("/buscar")
+def buscar():
+    _activo()
+    busqueda = venta_service.buscar(request.args.get("q"), pagina=_pagina())
+    return render_template(
+        "venta/_resultados.html",
+        busqueda=busqueda,
+        form_linea=LineaVentaForm(),
+        q=busqueda["q"],
     )
 
 
@@ -87,8 +100,56 @@ def agregar():
                     form.cantidad.data or "1",
                 )
                 flash("Producto agregado.", "ok")
+                return _volver(vista="actual", q="")
             except VentaError as error:
                 _mensajes(error)
+    return _volver(vista="actual")
+
+
+def _pagina() -> int:
+    try:
+        return max(1, int(request.args.get("pagina", "1")))
+    except (TypeError, ValueError):
+        return 1
+
+
+@bp.post("/stock-inicial/<int:producto_id>")
+def stock_inicial(producto_id: int):
+    _activo()
+    form = LineaVentaForm()
+    if form.validate_on_submit():
+        try:
+            inventario_service.registrar_stock_inicial(
+                producto_id,
+                {
+                    "cantidad": request.form.get("cantidad"),
+                    "unidad_entrada": request.form.get("unidad_entrada"),
+                },
+            )
+            flash("Stock inicial registrado.", "ok")
+        except InventarioError as error:
+            for mensaje in error.mensajes:
+                flash(mensaje, "error")
+    return _volver(vista="actual")
+
+
+@bp.post("/reposicion/<int:producto_id>")
+def reposicion(producto_id: int):
+    _activo()
+    form = LineaVentaForm()
+    if form.validate_on_submit():
+        try:
+            inventario_service.reponer(
+                producto_id,
+                {
+                    "cantidad": request.form.get("cantidad"),
+                    "unidad_entrada": request.form.get("unidad_entrada"),
+                },
+            )
+            flash("Reposición registrada.", "ok")
+        except InventarioError as error:
+            for mensaje in error.mensajes:
+                flash(mensaje, "error")
     return _volver(vista="actual")
 
 
@@ -98,8 +159,13 @@ def editar(producto_id: int):
     form = LineaVentaForm()
     if form.validate_on_submit():
         try:
-            venta_service.editar_cantidad(carrito_id, producto_id, form.cantidad.data)
-            flash("Cantidad actualizada.", "ok")
+            accion = venta_service.editar_cantidad(
+                carrito_id, producto_id, form.cantidad.data
+            )
+            flash(
+                "Producto quitado." if accion == "quitado" else "Cantidad actualizada.",
+                "ok",
+            )
         except VentaError as error:
             _mensajes(error)
     return _volver(vista="actual")
@@ -130,7 +196,7 @@ def dejar_pendiente():
             flash("Venta guardada como pendiente.", "ok")
         except VentaError as error:
             _mensajes(error)
-    return _volver(vista="actual", q="", categoria="")
+    return _volver(vista="actual", q="")
 
 
 @bp.post("/pendientes/<int:carrito_id>/retomar")
@@ -148,7 +214,7 @@ def retomar(carrito_id: int):
         except VentaError as error:
             _mensajes(error)
             return _volver(vista="pendientes")
-    return _volver(vista="actual", q="", categoria="")
+    return _volver(vista="actual", q="")
 
 
 @bp.post("/pendientes/<int:carrito_id>/descartar")

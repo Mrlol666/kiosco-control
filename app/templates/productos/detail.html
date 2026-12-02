@@ -54,7 +54,12 @@
         <dt>Descripción</dt>
         <dd>{{ producto.descripcion }}</dd>
         <dt>Marca</dt>
-        <dd>{{ producto.marca or "—" }}</dd>
+        <dd>
+            {{ producto.marca_mostrar or "—" }}
+            {% if producto.marca and producto.marca_mostrar != producto.marca %}
+            <span class="muted">(registro: {{ producto.marca }})</span>
+            {% endif %}
+        </dd>
         <dt>Categoría</dt>
         <dd>{{ producto.categoria or "—" }}</dd>
         <dt>Forma de venta</dt>

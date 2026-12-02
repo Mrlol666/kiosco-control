@@ -5,6 +5,7 @@ from math import ceil
 
 from app.db import begin_immediate, commit_transaccion, rollback_transaccion
 from app.repositories import inventario as inventario_repo
+from app.services.nombres_comerciales import marca_visible
 from app.services.productos import (
     format_cantidad,
     format_stock,
@@ -439,6 +440,7 @@ def _presentar_producto(fila: dict) -> dict:
     )
     item["estado_stock"] = _estado_de_stock(item.get("stock_actual"), item.get("stock_minimo"))
     item["activo_mostrar"] = "Activo" if item.get("activo") == 1 else "Inactivo"
+    item["marca_mostrar"] = marca_visible(item.get("marca"), item.get("codigo_ean"))
     item.update(permisos(item.get("stock_actual"), item.get("activo")))
     return item
 

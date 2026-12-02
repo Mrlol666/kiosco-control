@@ -167,6 +167,34 @@ estado = ANULADA
 
 y restaurar stock mediante movimientos correspondientes.
 
+## Carrito — reglas obligatorias desde v0.3
+
+Armar el carrito no modifica `stock_actual` ni crea movimientos de stock.
+
+Confirmar la venta, registrar el medio de pago y descontar el stock por esa venta corresponden a v0.4. No se implementan dentro de v0.3.
+
+La sesión del navegador guarda solamente el identificador del carrito activo. No guarda líneas, precios ni stock.
+
+Puede haber varios carritos `EN_CURSO`. El carrito activo es el de la sesión. Dejarlo pendiente conserva su etiqueta. Retomar otro no borra ese nombre.
+
+Cada línea guarda `producto_id` y `cantidad`. La descripción, la marca visible, el precio, el stock y el subtotal se calculan al leer.
+
+Para `UNIDAD`, la cantidad es un entero mayor que cero y no puede superar el stock disponible. Si no hay stock inicializado o no hay existencias, no se puede aumentar. Pasar la cantidad a cero quita la línea; no se guardan líneas en cero.
+
+Esos límites se validan en el servicio. Los botones deshabilitados de la interfaz no reemplazan esa validación.
+
+La venta por `PESO` no se agrega al carrito hasta una versión posterior.
+
+Actualizar el precio desde Venta cambia `precio_venta_actual` del producto y marca `precio_venta_confirmado = 1`. No es un descuento de la línea.
+
+El stock inicial y la reposición iniciados desde Venta usan los mismos servicios de Inventario. No existe una segunda implementación.
+
+`codigo_ean` no se muestra en el flujo de venta.
+
+La marca comercial verificada es solo de presentación. `productos.marca` y la seed conservan el valor original. Un EAN sin correspondencia verificada muestra la marca guardada.
+
+La búsqueda se ordena completa antes de paginar. La relevancia textual manda. Con una coincidencia equivalente, los productos con stock positivo van primero. Una coincidencia débil no se coloca encima de una coincidencia clara.
+
 ## Seguridad y formularios
 
 Validar siempre los datos en backend.

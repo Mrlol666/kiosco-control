@@ -5,16 +5,19 @@ import pytest
 from app.db import get_db
 from app.services.venta import (
     CLAVE_SESION,
+    TAMANIO_BUSQUEDA,
     VentaError,
     actualizar_precio,
     agregar_producto,
     asegurar_activo,
+    buscar,
     cancelar_activo,
     dejar_pendiente,
     descartar_pendiente,
     editar_cantidad,
     leer,
     listar_pendientes,
+    ordenar_busqueda,
     quitar_producto,
     retomar,
 )
@@ -194,7 +197,7 @@ def test_pendiente_conserva_lineas_hora_y_nuevo_activo(app, monkeypatch):
         listado = listar_pendientes()
     assert listado[0]["carrito_id"] == carrito_id
     assert listado[0]["pendiente_en"] == "2026-10-19 18:04:00"
-    assert listado[0]["resumen"] == ["COCA COLA 2.25L"]
+    assert listado[0]["resumen"] == ["COCA COLA 2.25L · COCA"]
 
 
 def test_retomar_con_activo_vacio(app):
@@ -336,3 +339,163 @@ def test_la_sesion_solo_guarda_el_id_del_carrito_activo(client, app):
         lectura = leer(carrito_id)
     assert lectura["lineas"][0]["cantidad"] == 1
     assert _stock(app, 2) == 10
+
+
+def _fila_busqueda(**datos) -> dict:
+    base = {
+        "producto_id": 1,
+        "descripcion": "",
+        "marca": "",
+        "categoria": "",
+        "cantidad_presentacion": None,
+        "unidad_presentacion": None,
+        "tipo_venta": "UNIDAD",
+        "precio_venta_actual": 100,
+        "stock_actual": 5,
+    }
+    base.update(datos)
+    return base
+
+
+def _ids(filas) -> list[int]:
+    return [fila["producto_id"] for fila in filas]
+
+
+def test_busqueda_exacta_marca_parcial_y_varias_palabras():
+    filas = [
+        _fila_busqueda(producto_id=1, descripcion="SPRITE", marca="SPRIT"),
+        _fila_busqueda(producto_id=2, descripcion="GASEOSA LIMA LIMON", marca="SPRIT"),
+        _fila_busqueda(producto_id=3, descripcion="GASEO COLA", marca="COCA", cantidad_presentacion=2.25, unidad_presentacion="LT"),
+        _fila_busqueda(producto_id=4, descripcion="GASEO COLA", marca="COCA", cantidad_presentacion=0.5, unidad_presentacion="LT"),
+        _fila_busqueda(producto_id=5, descripcion="GASEOSA DE COLA", marca="DIA"),
+        _fila_busqueda(producto_id=6, descripcion="ALFAJOR CHOCOLATE", marca="DIA"),
+        _fila_busqueda(producto_id=7, descripcion="ALFAJOR SIMPLE", marca="TITA"),
+        _fila_busqueda(producto_id=8, descripcion="JAMÓN COCIDO", marca="PALAD"),
+        _fila_busqueda(producto_id=9, descripcion="SHAMPOO MANZANA", marca="HEAD"),
+        _fila_busqueda(producto_id=10, descripcion="SPRITE S/ AZUCAR", marca="SPZER"),
+    ]
+    assert _ids(ordenar_busqueda(filas, "sprite"))[0] == 1
+    assert 2 in _ids(ordenar_busqueda(filas, "sprite"))
+    assert _ids(ordenar_busqueda(filas, "coca")) == [3, 4]
+    assert 5 not in _ids(ordenar_busqueda(filas, "coca"))
+    assert set(_ids(ordenar_busqueda(filas, "coca cola"))) == {3, 4}
+    assert set(_ids(ordenar_busqueda(filas, "gaseosa"))) >= {2, 3, 5}
+    assert set(_ids(ordenar_busqueda(filas, "gasosa"))) >= {2, 3, 5}
+    assert _ids(ordenar_busqueda(filas, "coca 2,25")) == [3]
+    assert _ids(ordenar_busqueda(filas, "alfajor chocolate")) == [6]
+    assert _ids(ordenar_busqueda(filas, "jamon")) == [8]
+    assert _ids(ordenar_busqueda(filas, "shampu")) == [9]
+    assert _ids(ordenar_busqueda(filas, "sprite zero")) == [10]
+
+
+def test_busqueda_prioriza_disponible_y_pagina_todos():
+    filas = [
+        _fila_busqueda(producto_id=indice, descripcion=f"GASEOSA {indice}", stock_actual=0 if indice % 2 == 0 else 2)
+        for indice in range(1, 16)
+    ]
+    orden = ordenar_busqueda(filas, "gaseosa")
+    assert len(orden) == 15
+    assert orden[0]["stock_actual"] != 0
+    pagina_1 = orden[:TAMANIO_BUSQUEDA]
+    pagina_2 = orden[TAMANIO_BUSQUEDA:]
+    assert len(pagina_1) == TAMANIO_BUSQUEDA
+    assert len(pagina_2) == 15 - TAMANIO_BUSQUEDA
+    assert {fila["producto_id"] for fila in pagina_1 + pagina_2} == set(range(1, 16))
+
+
+def test_busqueda_en_la_base_oculta_inactivos_y_pagina(app):
+    with app.app_context():
+        coca = buscar("coca")
+        galleta = buscar("galleta")
+        queso = buscar("queso")
+    assert coca["resultados"][0]["descripcion"] == "COCA COLA 2.25L"
+    assert coca["resultados"][0]["puede_agregar"] is True
+    assert galleta["total"] == 0
+    assert queso["resultados"][0]["bloqueo"] == "Venta por peso disponible en una próxima versión"
+
+
+def test_cantidad_cero_quita_la_linea_y_el_maximo_es_el_stock(app):
+    with app.app_context():
+        carrito_id = asegurar_activo(None)
+        agregar_producto(carrito_id, 2, "1")
+        with pytest.raises(VentaError, match="No hay suficiente stock"):
+            editar_cantidad(carrito_id, 2, "11")
+        assert leer(carrito_id)["lineas"][0]["cantidad"] == 1
+        assert leer(carrito_id)["lineas"][0]["puede_aumentar"] is True
+        editar_cantidad(carrito_id, 2, "10")
+        assert leer(carrito_id)["lineas"][0]["puede_aumentar"] is False
+        assert editar_cantidad(carrito_id, 2, "0") == "quitado"
+        assert leer(carrito_id)["lineas"] == []
+        assert leer(carrito_id)["total"] == 0
+
+
+def test_busqueda_amplia_prioriza_stock_y_la_especifica_no_mezcla_niveles():
+    amplio = [
+        _fila_busqueda(producto_id=1, descripcion="FIDEOS GUISEROS", stock_actual=None),
+        _fila_busqueda(
+            producto_id=2,
+            descripcion="FIDEO TIRABUZON",
+            marca="LUCCH",
+            codigo_ean="7790070336026",
+            stock_actual=4,
+        ),
+        _fila_busqueda(producto_id=3, descripcion="FIDEOS MOSTACHOL", stock_actual=0),
+    ]
+    orden = _ids(ordenar_busqueda(amplio, "fideos"))
+    assert orden[0] == 2
+    assert set(orden) == {1, 2, 3}
+
+    especifico = [
+        _fila_busqueda(producto_id=1, descripcion="COCA COLA", marca="COCA", stock_actual=0),
+        _fila_busqueda(
+            producto_id=2,
+            descripcion="GASEO COLA",
+            marca="COCA",
+            codigo_ean="7790895000997",
+            stock_actual=8,
+        ),
+        _fila_busqueda(producto_id=3, descripcion="ARROZ", marca="OTRA", stock_actual=20),
+    ]
+    assert _ids(ordenar_busqueda(especifico, "coca cola")) == [1, 2]
+    assert _ids(ordenar_busqueda(especifico, "lucchetti")) == []
+    lucchetti = ordenar_busqueda(amplio, "lucchetti")
+    assert _ids(lucchetti) == [2]
+    assert _ids(ordenar_busqueda(amplio, "lucch")) == [2]
+
+
+def test_la_paginacion_sale_del_orden_global():
+    filas = [
+        _fila_busqueda(
+            producto_id=indice,
+            descripcion=f"ARROZ {indice:02d}",
+            stock_actual=3 if indice > 10 else None,
+        )
+        for indice in range(1, 16)
+    ]
+    orden = ordenar_busqueda(filas, "arroz")
+    assert [fila["producto_id"] for fila in orden[:5]] == [11, 12, 13, 14, 15]
+    assert orden[5]["stock_actual"] is None
+    primera = orden[:TAMANIO_BUSQUEDA]
+    segunda = orden[TAMANIO_BUSQUEDA:]
+    assert len(primera) + len(segunda) == 15
+    assert {fila["producto_id"] for fila in primera + segunda} == set(range(1, 16))
+
+
+def test_el_nombre_se_conserva_al_retomar_y_se_limpia_al_cancelar(app):
+    with app.app_context():
+        carrito = asegurar_activo(None)
+        agregar_producto(carrito, 2, "1")
+        vacio = dejar_pendiente(carrito, "Mariano")
+        retomar(vacio, carrito, confirmar=False)
+        assert leer(carrito)["etiqueta"] == "Mariano"
+
+        vacio = dejar_pendiente(carrito, "Mariano")
+        assert leer(carrito)["etiqueta"] == "Mariano"
+        retomar(vacio, carrito, confirmar=False)
+
+        vacio = dejar_pendiente(carrito, "Pedido")
+        assert leer(carrito)["etiqueta"] == "Pedido"
+        retomar(vacio, carrito, confirmar=False)
+        cancelar_activo(carrito, confirmar=True)
+        assert leer(carrito)["etiqueta"] is None
+        assert leer(carrito)["lineas"] == []

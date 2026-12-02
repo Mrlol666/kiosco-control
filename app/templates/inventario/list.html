@@ -65,6 +65,9 @@
                         <a class="product-link" href="{{ url_for('productos.detalle', producto_id=item.producto_id, next=retorno) }}">
                             {{ item.descripcion }}
                         </a>
+                        {% if item.marca_mostrar %}
+                        <div class="muted">Marca: {{ item.marca_mostrar }}</div>
+                        {% endif %}
                     </td>
                     <td>{{ item.tipo_venta_mostrar }}</td>
                     <td>{{ item.stock_mostrar }}</td>

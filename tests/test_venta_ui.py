@@ -1,4 +1,5 @@
 import re
+import sqlite3
 from html import unescape
 
 from app import create_app
@@ -38,16 +39,11 @@ def test_busqueda_por_nombre_sin_codigo_de_barras(client):
     assert "GALLETA INACTIVA" not in html
 
 
-def test_filtro_de_categoria(client, app):
-    with app.app_context():
-        db = get_db()
-        db.execute("UPDATE productos SET categoria = ? WHERE producto_id = 2", ("Bebidas",))
-        db.execute("UPDATE productos SET categoria = ? WHERE producto_id = 6", ("Bebidas",))
-        db.commit()
-    html = _html(client, "/venta?categoria=Bebidas")
+def test_venta_no_muestra_filtro_de_categoria(client):
+    html = _html(client, "/venta?q=coca")
     assert "COCA COLA 2.25L" in html
-    assert "AGUA MINERAL" in html
-    assert "QUESO CREMOSO" not in html
+    assert 'name="categoria"' not in html
+    assert "Categoría" not in html
 
 
 def test_resultados_explican_por_que_no_se_agregan(client, app):
@@ -100,6 +96,34 @@ def test_agregar_cambiar_quitar_y_precio_desde_la_pantalla(client, app):
     quitada = client.post("/venta/lineas/2/quitar", follow_redirects=True)
     assert "Producto quitado." in quitada.get_data(as_text=True)
     assert "Todavía no agregaste productos." in quitada.get_data(as_text=True)
+    assert _stock(app, 2) == 10
+
+
+def test_los_botones_de_cantidad_siguen_el_stock(client, app):
+    alta = client.post(
+        "/venta/lineas",
+        data={"producto_id": "2", "cantidad": "1"},
+        follow_redirects=True,
+    )
+    html = alta.get_data(as_text=True)
+    assert html.count('aria-label="Disminuir cantidad"') == 1
+    assert html.count('aria-label="Aumentar cantidad"') == 1
+    menos = re.search(r'<button[^>]*aria-label="Disminuir cantidad"[^>]*>', html)
+    mas = re.search(r'<button[^>]*aria-label="Aumentar cantidad"[^>]*>', html)
+    assert menos and not re.search(r"[\s]disabled[\s>]", menos.group(0))
+    assert mas and not re.search(r"[\s]disabled[\s>]", mas.group(0))
+    assert "/lineas/2/quitar" in html
+
+    tope = client.post("/venta/lineas/2", data={"cantidad": "10"}, follow_redirects=True)
+    html = tope.get_data(as_text=True)
+    mas = re.search(r'<button[^>]*aria-label="Aumentar cantidad"[^>]*>', html)
+    assert mas and re.search(r"[\s]disabled[\s>]", mas.group(0))
+    assert 'aria-disabled="true"' in mas.group(0)
+    assert "$25.000" in html
+
+    cero = client.post("/venta/lineas/2", data={"cantidad": "0"}, follow_redirects=True)
+    assert "Producto quitado." in cero.get_data(as_text=True)
+    assert "Todavía no agregaste productos." in cero.get_data(as_text=True)
     assert _stock(app, 2) == 10
 
 
@@ -169,6 +193,67 @@ def test_pendiente_retomar_descartar_y_cancelar(client, app):
     assert "Carrito cancelado." in hecho.get_data(as_text=True)
     assert "Todavía no agregaste productos." in hecho.get_data(as_text=True)
     assert _stock(app, 2) == 10
+
+
+def test_stock_rapido_desde_venta_no_agrega_al_carrito(client, app):
+    inicial = client.post(
+        "/venta/stock-inicial/6?q=agua&pagina=1",
+        data={"cantidad": "4"},
+        follow_redirects=True,
+    )
+    assert "Stock inicial registrado." in inicial.get_data(as_text=True)
+    assert "Disponible: 4" in inicial.get_data(as_text=True)
+    assert "Todavía no agregaste productos." in inicial.get_data(as_text=True)
+    assert _stock(app, 6) == 4
+
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE productos SET stock_actual = 0 WHERE producto_id = 2")
+        db.commit()
+    reposicion = client.post(
+        "/venta/reposicion/2?q=coca",
+        data={"cantidad": "3"},
+        follow_redirects=True,
+    )
+    assert "Reposición registrada." in reposicion.get_data(as_text=True)
+    assert _stock(app, 2) == 3
+
+    invalida = client.post("/venta/stock-inicial/1", data={"cantidad": "-2"}, follow_redirects=True)
+    assert "negativ" in invalida.get_data(as_text=True).lower() or "mayor que cero" in invalida.get_data(as_text=True)
+    assert _stock(app, 1) is None
+
+    inactivo = client.post("/venta/stock-inicial/4", data={"cantidad": "2"}, follow_redirects=True)
+    assert "Reactivá el producto" in inactivo.get_data(as_text=True)
+    assert _stock(app, 4) is None
+
+
+def test_stock_rapido_revierte_si_falla_el_movimiento(client, app, monkeypatch):
+    from app.repositories import inventario as inventario_repo
+
+    def insertar_falla(**kwargs):
+        raise sqlite3.IntegrityError("forzado")
+
+    monkeypatch.setattr(inventario_repo, "insertar_movimiento", insertar_falla)
+    monkeypatch.setattr("app.services.inventario.inventario_repo.insertar_movimiento", insertar_falla)
+    respuesta = client.post("/venta/stock-inicial/6", data={"cantidad": "4"}, follow_redirects=True)
+    assert "No se pudo guardar el movimiento de stock." in respuesta.get_data(as_text=True)
+    assert _stock(app, 6) is None
+
+
+def test_plural_y_mas_opciones_cerrado(client):
+    una = client.post("/venta/lineas", data={"producto_id": "2", "cantidad": "1"}, follow_redirects=True)
+    html = una.get_data(as_text=True)
+    assert "1 unidad" in html
+    assert "1 producto" in html
+    assert "1 unidades" not in html
+    assert "1 productos" not in html
+    assert 'aria-expanded="false"' in html
+    assert 'class="venta-linea-acciones" hidden' in html
+
+    dos = client.post("/venta/lineas/2", data={"cantidad": "2"}, follow_redirects=True)
+    texto = dos.get_data(as_text=True)
+    assert "2 unidades" in texto
+    assert "1 producto" in texto
 
 
 def test_csrf_de_venta_rechaza_el_alta_sin_token(tmp_path):

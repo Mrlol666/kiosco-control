@@ -428,7 +428,6 @@ def test_un_solo_commit(client, app, monkeypatch):
 def test_listado_busqueda_filtros_y_paginacion(client):
     html = client.get("/inventario").get_data(as_text=True)
     assert "Inventario" in html
-    assert "v0.2" in html
     assert "AGUA MINERAL" in html
     assert "COCA COLA 2.25L" in html
     assert "GALLETA INACTIVA" not in html

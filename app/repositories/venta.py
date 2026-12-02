@@ -79,6 +79,13 @@ def quitar_linea(carrito_id: int, producto_id: int) -> None:
     )
 
 
+def limpiar_etiqueta(carrito_id: int) -> None:
+    get_db().execute(
+        "UPDATE carritos SET etiqueta = NULL WHERE carrito_id = ?",
+        (carrito_id,),
+    )
+
+
 def vaciar_lineas(carrito_id: int) -> None:
     get_db().execute(
         "DELETE FROM carrito_lineas WHERE carrito_id = ?",
@@ -92,7 +99,11 @@ def listar_lineas(carrito_id: int) -> list[dict]:
         SELECT
             lineas.producto_id,
             lineas.cantidad,
+            productos.codigo_ean,
             productos.descripcion,
+            productos.marca,
+            productos.cantidad_presentacion,
+            productos.unidad_presentacion,
             productos.tipo_venta,
             productos.activo,
             productos.stock_actual,
@@ -107,17 +118,30 @@ def listar_lineas(carrito_id: int) -> list[dict]:
     return [dict(fila) for fila in filas]
 
 
-def marcar_pendiente(carrito_id: int, pendiente_en: str, etiqueta: str | None) -> None:
-    cursor = get_db().execute(
+def marcar_pendiente(
+    carrito_id: int,
+    pendiente_en: str,
+    etiqueta: str | None,
+    *,
+    actualizar_etiqueta: bool = False,
+) -> None:
+    if actualizar_etiqueta:
+        sql = """
+            UPDATE carritos
+            SET estado = 'PENDIENTE',
+                pendiente_en = ?,
+                etiqueta = ?
+            WHERE carrito_id = ?
         """
-        UPDATE carritos
-        SET estado = 'PENDIENTE',
-            pendiente_en = ?,
-            etiqueta = COALESCE(?, etiqueta)
-        WHERE carrito_id = ?
-        """,
-        (pendiente_en, etiqueta, carrito_id),
-    )
+    else:
+        sql = """
+            UPDATE carritos
+            SET estado = 'PENDIENTE',
+                pendiente_en = ?,
+                etiqueta = COALESCE(?, etiqueta)
+            WHERE carrito_id = ?
+        """
+    cursor = get_db().execute(sql, (pendiente_en, etiqueta, carrito_id))
     if cursor.rowcount != 1:
         raise LookupError("No se encontró el carrito.")
 
@@ -152,38 +176,23 @@ def eliminar_carrito(carrito_id: int) -> None:
     get_db().execute("DELETE FROM carritos WHERE carrito_id = ?", (carrito_id,))
 
 
-def buscar_productos(
-    like_pattern: str | None,
-    categoria: str | None,
-    limite: int,
-) -> list[dict]:
-    condiciones = ["activo = 1"]
-    params: list = []
-    if like_pattern:
-        condiciones.append("descripcion LIKE ? ESCAPE '!'")
-        params.append(like_pattern)
-    if categoria:
-        condiciones.append("categoria = ?")
-        params.append(categoria)
-    if like_pattern is None and categoria is None:
-        return []
-    params.append(limite)
+def listar_activos_busqueda() -> list[dict]:
     filas = get_db().execute(
-        f"""
+        """
         SELECT
             producto_id,
+            codigo_ean,
             descripcion,
             marca,
             categoria,
+            cantidad_presentacion,
+            unidad_presentacion,
             tipo_venta,
             precio_venta_actual,
             stock_actual
         FROM productos
-        WHERE {' AND '.join(condiciones)}
-        ORDER BY descripcion COLLATE NOCASE, producto_id
-        LIMIT ?
-        """,
-        params,
+        WHERE activo = 1
+        """
     ).fetchall()
     return [dict(fila) for fila in filas]
 

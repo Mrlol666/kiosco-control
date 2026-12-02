@@ -18,10 +18,8 @@ La aplicación busca facilitar la administración de productos, inventario, vent
 
 Kiosco Control se encuentra actualmente en desarrollo.
 
-- **Última versión estable:** `v0.2` — Inventario completado.
-- **Versión en revisión:** `v0.3` — Carrito de ventas.
-
-La funcionalidad inicial del carrito ya fue implementada, pero todavía se encuentra en etapa de pruebas y correcciones antes de considerarla una versión estable.
+- **Última versión estable:** `v0.3` — Carrito de ventas completado.
+- **Próxima versión:** `v0.4` — Confirmación de ventas, medios de pago y descuento de stock.
 
 ### v0.1 — completada
 
@@ -73,13 +71,21 @@ Incluye:
 - trazabilidad de cada cambio de stock.
 
 
-### v0.3 — Carrito de ventas en revisión
+### v0.3 — Carrito de ventas completada
 
-La funcionalidad inicial del carrito ya está implementada, pero aún se encuentra en etapa de revisión y correcciones.
+La versión v0.3 está completada y es la última versión estable, identificada con el tag v0.3 en Git.
 
-Esta versión busca permitir armar una venta de forma sencilla sin modificar el stock mientras se construye el carrito. La confirmación definitiva de la venta y el descuento transaccional del inventario corresponden a la siguiente etapa del proyecto.
+Permite armar una venta sin modificar el stock. Incluye:
 
-**Importante:** `v0.3` todavía no está etiquetada como versión estable.
+- búsqueda por nombre, marca o presentación, con sinónimos y tolerancia a errores;
+- priorización de productos con stock cuando la coincidencia textual es equivalente;
+- cantidades con `+` y `−`, límite según el stock disponible y validación en el servidor;
+- carrito con subtotales y total;
+- ventas pendientes, con conservación del nombre;
+- registro rápido de stock inicial o reposición desde Venta;
+- nombres comerciales verificados, sin modificar la marca original ni la seed.
+
+Confirmar la venta, registrar el medio de pago y descontar el stock mediante esa venta siguen previstos para v0.4. Las ventas por peso también quedan para una versión posterior.
 
 ## Productos e Inventario
 
@@ -93,8 +99,8 @@ Inventario administra las existencias: stock inicial, reposiciones, ajustes por 
 
 - v0.1 — completada
 - v0.2 — completada
-- v0.3 — Carrito de ventas — en revisión
-- v0.4 — Confirmación de ventas + descuento transaccional de stock
+- v0.3 — completada
+- v0.4 — Confirmación de ventas, medios de pago y descuento transaccional de stock
 - v0.5 — Ventas por peso
 - v0.6 — Historial y anulación
 - v0.7 — Gastos y medios de pago
@@ -104,7 +110,7 @@ Inventario administra las existencias: stock inicial, reposiciones, ajustes por 
 
 ## Estado de desarrollo
 
-El repositorio se publica durante el desarrollo para conservar el historial del proyecto y mostrar su evolución. Las versiones etiquetadas en Git representan hitos estables; las funcionalidades que todavía están en revisión se mantienen sin tag de versión.
+El repositorio se publica durante el desarrollo para conservar el historial del proyecto y mostrar su evolución. Las versiones completadas son los hitos estables. El tag de Git se crea al cerrar cada hito.
 
 ## Base de datos
 
