@@ -1,8 +1,18 @@
 # Kiosco Control
 
-Sistema web de gestión para kioscos, almacenes y pequeños comercios.
+Kiosco Control es una aplicación web para administrar un kiosco o un pequeño comercio: el catálogo, las existencias y el armado de una venta.
 
-La aplicación busca facilitar la administración de productos, inventario, ventas y reportes mediante una interfaz sencilla para usuarios sin conocimientos técnicos.
+Está pensada para quien atiende el local y no necesita conocer el sistema por dentro. Al mismo tiempo es un proyecto universitario en desarrollo: la versión estable actual es la v0.3 y el cierre de una venta todavía no está implementado.
+
+Busca ordenar tres tareas que suelen quedar en papel o en planillas separadas:
+
+- saber qué productos hay y cómo se venden;
+- registrar el stock y cada cambio, sin editar el número a mano;
+- armar una venta y dejarla pendiente, sin descontar mercadería hasta confirmarla.
+
+- **Última versión estable:** `v0.3` — Carrito de ventas. Tag `v0.3`.
+- **Versiones anteriores:** `v0.1` y `v0.2`, también etiquetadas en Git.
+- **Próxima versión:** `v0.4` — Confirmación de ventas, medios de pago y descuento de stock.
 
 ## Tecnologías
 
@@ -14,86 +24,59 @@ La aplicación busca facilitar la administración de productos, inventario, vent
 - JavaScript
 - pytest
 
-## Estado actual
+## Funcionalidades actuales
 
-Kiosco Control se encuentra actualmente en desarrollo.
+### Productos
 
-- **Última versión estable:** `v0.3` — Carrito de ventas completado.
-- **Próxima versión:** `v0.4` — Confirmación de ventas, medios de pago y descuento de stock.
+Catálogo con el conjunto inicial de 4313 productos de referencia. Permite listar, buscar por descripción, marca o código, filtrar, ver el detalle, crear, editar, desactivar y reactivar. Distingue venta por unidad y por peso. Un producto nuevo sin código de barras recibe un código interno. El precio de venta y el stock mínimo se configuran en el producto. El stock actual no se edita desde este módulo.
 
-### v0.1 — completada
+El inicio muestra un resumen del catálogo y del inventario: activos, inactivos, unidad, peso, sin stock inicial y stock bajo. No incluye ventas ni reportes.
 
-Incluye:
+### Inventario
 
-- infraestructura Flask;
-- base SQLite independiente de desarrollo;
-- catálogo inicial de 4313 productos;
-- datos de referencia SEPA minoristas y mayoristas;
-- listado de productos;
-- búsqueda por descripción, marca y código;
-- filtros;
-- productos por unidad y por peso;
-- detalle de producto;
-- creación de productos;
-- edición;
-- desactivación y reactivación;
-- códigos internos;
-- validaciones;
-- protección CSRF;
-- dashboard básico;
-- interfaz inicial responsive;
-- tests automáticos.
+Stock inicial, reposición, ajuste por conteo y descuento por rotura, vencimiento, merma, consumo interno u otro motivo. Las cantidades de productos por peso se guardan en gramos. Cada cambio queda en un movimiento, dentro de una transacción, y el historial de movimientos de cada producto se puede consultar. El listado diferencia stock sin inicializar, sin existencias y stock bajo, y conserva los filtros al volver desde el detalle.
 
-La versión v0.1 está marcada en Git con:
+### Carrito de ventas
 
-`v0.1`
+Permite armar una venta sin modificar el stock. Incluye búsqueda por nombre, marca o presentación, con sinónimos y tolerancia a errores; prioriza productos con stock cuando la coincidencia es equivalente; controla cantidades con `+` y `−`, con tope según el stock y validación en el servidor; calcula subtotales y total; guarda ventas pendientes con su nombre; y ofrece stock inicial o reposición rápida usando las mismas operaciones de Inventario.
 
-### v0.2 — Inventario completada
+Algunas marcas abreviadas se muestran con el nombre comercial verificado. El valor original no se reescribe. El detalle está en [docs/AUDITORIA_MARCAS.md](docs/AUDITORIA_MARCAS.md).
 
-La versión v0.2 está marcada en Git con:
+La venta por peso no entra al carrito. Queda para una versión posterior.
 
-`v0.2`
+### Interfaz responsive
 
-Incluye:
+La misma aplicación se usa en una computadora y en un celular. Los formularios que modifican datos tienen protección CSRF.
 
-- listado operativo de inventario;
-- búsqueda y filtros;
-- stock inicial;
-- reposiciones;
-- ajuste por conteo;
-- descuento de stock;
-- productos por unidad;
-- productos por peso en gramos/kg;
-- historial de movimientos;
-- conservación de filtros y de la navegación al volver a un listado;
-- distinción entre stock sin inicializar, sin existencias y stock bajo;
-- transacciones atómicas;
-- trazabilidad de cada cambio de stock.
+## Todavía no está implementado
 
+Cerrar la venta corresponde a v0.4, indicada arriba. No forma parte de lo que ya se puede usar.
 
-### v0.3 — Carrito de ventas completada
+Según el roadmap, quedan después las ventas por peso, el historial y la anulación, los gastos y el dashboard analítico con PDF.
 
-La versión v0.3 está completada y es la última versión estable, identificada con el tag v0.3 en Git.
+## Arquitectura
 
-Permite armar una venta sin modificar el stock. Incluye:
+Cada solicitud recorre cuatro capas. Las rutas no contienen SQL. Los repositorios no deciden reglas de negocio.
 
-- búsqueda por nombre, marca o presentación, con sinónimos y tolerancia a errores;
-- priorización de productos con stock cuando la coincidencia textual es equivalente;
-- cantidades con `+` y `−`, límite según el stock disponible y validación en el servidor;
-- carrito con subtotales y total;
-- ventas pendientes, con conservación del nombre;
-- registro rápido de stock inicial o reposición desde Venta;
-- nombres comerciales verificados, sin modificar la marca original ni la seed.
+```mermaid
+flowchart LR
+    routes[Routes]
+    services[Services]
+    repositories[Repositories]
+    sqlite[(SQLite)]
+    routes --> services --> repositories --> sqlite
+```
 
-Confirmar la venta, registrar el medio de pago y descontar el stock mediante esa venta siguen previstos para v0.4. Las ventas por peso también quedan para una versión posterior.
+- **Routes.** Reciben la solicitud HTTP, validan el formulario y responden con una página o una redirección.
+- **Services.** Aplican las reglas: cantidades, stock, estados del carrito y permisos de cada operación.
+- **Repositories.** Leen y escriben SQLite con consultas parametrizadas.
+- **SQLite.** Guarda el catálogo, el inventario, los movimientos y los carritos en la base operacional.
 
-## Productos e Inventario
+Las reglas obligatorias están en [PROJECT_RULES.md](PROJECT_RULES.md).
 
-Productos administra el catálogo y los datos maestros: descripción, precios, forma de venta y stock mínimo.
+## Pruebas
 
-Inventario administra las existencias: stock inicial, reposiciones, ajustes por conteo, descuentos e historial.
-
-`stock_actual` no se edita directamente desde Productos. Solo cambia mediante una operación de inventario, y cada cambio queda registrado.
+La v0.3 tiene 200 tests aprobados. Las pruebas que requieren acceso a la base de datos utilizan bases temporales aisladas y no escriben en la base de desarrollo ni en la seed. La integridad de `data/seed/kiosco_merlo_sepa.sqlite` se controla con su hash SHA-256.
 
 ## Roadmap
 
@@ -111,6 +94,14 @@ Inventario administra las existencias: stock inicial, reposiciones, ajustes por 
 ## Estado de desarrollo
 
 El repositorio se publica durante el desarrollo para conservar el historial del proyecto y mostrar su evolución. Las versiones completadas son los hitos estables. El tag de Git se crea al cerrar cada hito.
+
+## Documentación
+
+- [PROJECT_RULES.md](PROJECT_RULES.md) — reglas obligatorias del proyecto.
+- [docs/README_BASE_DATOS.md](docs/README_BASE_DATOS.md) — contenido de la base inicial y tablas de referencia.
+- [docs/schema_kiosco.sql](docs/schema_kiosco.sql) — esquema de referencia. No ejecutarlo contra la seed ni contra una base con datos que deban conservarse.
+- [docs/AUDITORIA_CATALOGO.md](docs/AUDITORIA_CATALOGO.md) — lectura del catálogo, sin modificar datos.
+- [docs/AUDITORIA_MARCAS.md](docs/AUDITORIA_MARCAS.md) — marcas verificadas y casos pendientes.
 
 ## Base de datos
 
