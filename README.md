@@ -182,7 +182,7 @@ Si `instance/kiosco_dev.sqlite` todavía no existe, el script la copia desde la 
 python run.py
 ```
 
-`run.py` abre el servidor de desarrollo de Flask, pensado para usar la aplicación en la misma computadora. No es un servidor de producción.
+`run.py` abre el servidor de desarrollo de Flask con el modo debug desactivado. Sirve para usar la aplicación en la misma computadora. No es un servidor de producción.
 
 ### Abrir en el navegador
 
@@ -195,3 +195,37 @@ Con el entorno virtual activado, desde la raíz del proyecto:
 ```bash
 python -m pytest tests -q
 ```
+
+## Configuración y seguridad
+
+`KIOSCO_SECRET_KEY` es la clave que Flask usa para firmar la sesión y los formularios protegidos con CSRF. Hay que definirla en el entorno del sistema antes de iniciar la aplicación. El proyecto no carga archivos `.env`: [`.env.example`](.env.example) es solo una plantilla de referencia.
+
+Si la variable no está definida, se usa una clave fija de desarrollo. Esa clave alcanza para probar el programa en esta computadora. No sirve para producción ni para publicar la aplicación en una red.
+
+Para generar una clave aleatoria con la biblioteca estándar:
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+En Windows PowerShell, para la ventana actual:
+
+```powershell
+$env:KIOSCO_SECRET_KEY = "pegar-aqui-la-clave-generada"
+```
+
+En Linux o macOS:
+
+```bash
+export KIOSCO_SECRET_KEY="pegar-aqui-la-clave-generada"
+```
+
+Cambiar la clave invalida las sesiones ya abiertas. Por eso el programa no genera una clave nueva en cada inicio.
+
+`python run.py` deja el modo debug desactivado. Para activarlo durante el desarrollo local:
+
+```bash
+python -m flask --app run run --debug
+```
+
+Ese modo tampoco convierte al servidor de Flask en un servidor de producción. La aplicación sigue escuchando solo en esta computadora.

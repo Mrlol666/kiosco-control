@@ -11,6 +11,7 @@ SQLITE_BUSY_TIMEOUT_MS = 5000
 
 
 class Config:
+    # Valor solo para desarrollo local. No usarlo en producción ni en una aplicación expuesta.
     SECRET_KEY = os.environ.get("KIOSCO_SECRET_KEY", "dev-kiosco-control-cambiar")
     WTF_CSRF_ENABLED = True
     DATABASE_PATH = DEV_DB_PATH
