@@ -109,17 +109,15 @@ El repositorio se publica durante el desarrollo para conservar el historial del 
 
 ## Base de datos
 
-La base original se encuentra en:
-
-data/seed/kiosco_merlo_sepa.sqlite
-
-y no debe modificarse.
-
-La aplicación trabaja con:
+`data/seed/kiosco_merlo_sepa.sqlite` se incluye en el repositorio, con un tamaño de aproximadamente 24 MB. Proporciona un catálogo común para desarrollo, instalación y evaluación, sin descargar los datasets originales. Los tests que necesitan una base usan copias temporales con datos de prueba: no ejecutan toda la suite sobre los 4313 productos de la seed. La integración continua también comprueba que la base operacional se inicialice desde la seed y que esa seed conserve su integridad. La seed permanece inmutable y separada de la base operacional:
 
 instance/kiosco_dev.sqlite
 
 Esa base se crea con el paso de inicialización de la instalación. No hace falta ejecutar `docs/schema_kiosco.sql`.
+
+Con el tamaño y el alcance actuales, el archivo se conserva directamente en Git. Si creciera de forma considerable, se podrían evaluar Git LFS o un asset de una release.
+
+La procedencia, las cifras y los límites de reproducción están en [docs/README_BASE_DATOS.md](docs/README_BASE_DATOS.md).
 
 ## Instalación
 

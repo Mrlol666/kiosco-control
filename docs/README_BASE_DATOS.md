@@ -1,84 +1,145 @@
 # Base inicial Kiosco Control — DIA Merlo + SEPA Mayorista
 
-## Qué contiene
-Esta base fue preparada para arrancar el desarrollo del proyecto Kiosco Control.
+Las cifras de este documento salen de la seed `data/seed/kiosco_merlo_sepa.sqlite`, consultada en modo de solo lectura. Describen esa base original, no una base operacional después de usar la aplicación.
 
-- Catálogo principal: **4313 productos únicos** de Supermercados DIA Merlo.
-- Sucursales minoristas usadas: **DIA 28 - MERLO** y **DIA 64 - MERLO**.
-- Ambos locales informan los mismos 4313 códigos de producto; se conservaron los dos precios cuando difieren.
-- Diferencias de precio entre las dos sucursales DIA: **29 productos**.
-- Productos con coincidencia EAN exacta en SEPA Mayorista: **2575** (59.7%).
-- Coincidencias con mayoristas cercanos/Zona Oeste: **2383**.
-- Coincidencias adicionales usando otras sucursales mayoristas del país como referencia: **192**.
-- Sin coincidencia mayorista exacta: **1738**.
-- Productos preparados como venta por peso: **142**.
-- Productos por unidad: **4171**.
+Las fechas que siguen están guardadas en `metadata_fuentes` y en las columnas de fecha de la seed. No se confunden con la fecha del archivo, la del commit que lo incorporó ni la de las auditorías posteriores: esas otras fechas no se usan aquí como fecha del dato.
 
-## Mayoristas cercanos priorizados
-Para `precio_compra_referencia` se priorizaron ofertas de:
-1. MAXICONSUMO — Sucursal Merlo.
-2. NINI — Moreno / Paso del Rey.
-3. YAGUAR — Moreno.
-4. MAKRO — Ituzaingó.
+## Procedencia
 
-Si un EAN no aparecía en esas sucursales, se buscó una coincidencia exacta en el resto del archivo mayorista y se marcó `alcance_precio_compra = NACIONAL`.
+- Fuente minorista: SEPA Precios Claros, Supermercados DIA Merlo.
+- Fecha minorista registrada: 11 de septiembre de 2026. Está en el valor de la clave `fecha_minorista` de `metadata_fuentes`, en la columna `productos.fecha_minorista` y en `precios_minoristas.fecha_dato`.
+- Fuente mayorista: SEPA Precios Claros, mayorista.
+- Fecha mayorista registrada: 13 de septiembre de 2026. Está en el valor de la clave `fecha_mayorista` de `metadata_fuentes`, en la columna `productos.fecha_mayorista` y en `precios_mayoristas.fecha_dato`.
+- Las sucursales DIA 28 y 64 fueron las utilizadas para construir el catálogo. Cada una aporta los mismos 4313 códigos.
+- Las sucursales 5371, 5376 y 5539 están en `sucursales_dia_merlo`, con `usada_en_catalogo = 0`. No tienen filas en `precios_minoristas`.
+- `fecha_mayorista` también está cargada en los productos sin coincidencia mayorista. No demuestra que esos productos tengan una oferta mayorista.
+- No se recuperaron las URLs exactas ni las versiones de los archivos originales de SEPA.
 
-**Importante:** `precio_compra_referencia` es un precio mayorista SEPA, no demuestra cuánto pagó un kiosquero real. Debe tratarse como dato inicial/de referencia.
+Los precios SEPA son históricos y referenciales. No son precios actuales ni costos contables confirmados de un kiosco. `precio_compra_referencia` no demuestra cuánto pagó un comerciante.
 
-## Archivos
-- `kiosco_merlo_sepa.sqlite`: base SQLite lista para usar desde Python/Flask/FastAPI.
-- `productos_dia_merlo_combinado.csv`: tabla principal en formato fácil de revisar.
-- `precios_minoristas_dia_merlo.csv`: los dos precios DIA por sucursal.
-- `precios_mayoristas_match.csv`: todas las ofertas mayoristas con EAN coincidente.
-- `schema_kiosco.sql`: esquema SQL reproducible.
+## Composición verificada
 
-## Tabla `productos`
-Los campos principales para la aplicación son:
-- `producto_id`: clave interna.
-- `codigo_ean`: **TEXT**, nunca INTEGER. Hay códigos con ceros a la izquierda.
-- `descripcion`, `marca`, `categoria`.
-- `tipo_venta`: `UNIDAD` o `PESO`.
-- `unidad_stock`: `UNIDAD` o `G`.
-- `precio_venta_actual`: inicializado con el precio DIA sucursal 64.
-- `precio_venta_confirmado`: empieza en 0; el kiosquero puede confirmar/editar.
-- `precio_compra_referencia`: mejor referencia mayorista encontrada.
-- `precio_compra_actual`: solo se precarga cuando la referencia mayorista es menor que el precio de venta; si no, queda NULL.
-- `precio_compra_confirmado`: empieza en 0.
-- `stock_actual` y `stock_minimo`: quedan NULL porque SEPA no publica el inventario real del kiosco.
-- `calidad_dato`: avisa anomalías o productos que requieren revisión.
+| Dato | Cantidad |
+| --- | ---: |
+| Productos únicos | 4313 |
+| Registros minoristas | 8626 |
+| Registros mayoristas | 93376 |
+| Productos por unidad | 4171 |
+| Productos por peso | 142 |
+| Coincidencia exacta por EAN | 2575 (59,7 % de 4313) |
+| Coincidencias cercanas | 2383 |
+| Coincidencias nacionales adicionales | 192 |
+| Productos sin coincidencia mayorista | 1738 |
+| Productos con diferencia de precio entre DIA 28 y DIA 64 | 29 |
+| Productos con `precio_compra_actual` precargado | 2299 |
+| Productos con referencia mayorista y sin `precio_compra_actual` | 276 |
+| Productos con `stock_actual` y `stock_minimo` en NULL | 4313 |
 
-## Productos por peso
-Se marcaron como `PESO` los productos DIA con código de circulación variable que se informan a **1 KG**, por ejemplo fiambres, quesos, frutas, verduras y panificados a granel.
+2383 + 192 = 2575. 4313 − 2575 = 1738. 2299 + 276 = 2575. En los 29 productos, difieren tanto el precio de lista como el precio de referencia entre las dos sucursales usadas.
 
-Regla para la app:
-- La interfaz puede mostrar kg/g.
-- La base operacional debe guardar el stock en **gramos**.
-- Si se venden 250 g, el carrito guarda `cantidad = 250` y `unidad_cantidad = 'G'`.
-- El stock se descuenta recién al confirmar la venta.
+Todos los productos tienen `origen_catalogo = SEPA_DIA_MERLO` y `activo = 1`. No hay stock en cero: el stock desconocido está representado por NULL. `precio_venta_confirmado` y `precio_compra_confirmado` empiezan en 0.
 
-## Precios
-`precio_venta_actual` es una semilla para desarrollo, no el precio obligatorio del futuro kiosco.
+## Transformaciones
 
-`precio_compra_actual` se inicializa solo cuando:
-`precio_compra_referencia < precio_venta_actual`.
+Reglas que la seed permite verificar:
 
-Los productos con referencias sospechosas siguen conservando la oferta en `precios_mayoristas`, pero no se fuerza un costo operacional incorrecto.
+- La coincidencia entre minorista y mayorista es por igualdad exacta de `codigo_ean`.
+- `codigo_ean` se conserva como TEXT.
+- `precio_venta_actual` coincide, en los 4313 productos, con `precio_lista` de la sucursal DIA 64.
+- `alcance_precio_compra = LOCAL` corresponde a los 2383 productos con al menos una oferta marcada como cercana. `NACIONAL` corresponde a los 192 que solo tienen ofertas no cercanas. NULL corresponde a los 1738 sin oferta.
+- Cada `precio_compra_referencia` cargada coincide con algún `precio_unitario_con_iva` mayorista del mismo EAN. En el grupo local, esa oferta es cercana.
+- `precio_compra_actual` solo está precargado cuando la referencia es menor que el precio de venta. En esos 2299 casos es igual a la referencia. Si la referencia no es menor, el costo inicial queda NULL y la oferta sigue en `precios_mayoristas`.
+- `stock_actual` y `stock_minimo` quedan NULL. SEPA no trae el inventario del kiosco.
+- Los 142 productos `PESO` usan `unidad_stock = G`. La aplicación guarda esas cantidades en gramos.
 
-## Tablas operativas listas para desarrollar
-La base ya incluye vacías:
+La documentación original también describe reglas cuyo procedimiento exacto no pudo recuperarse:
+
+- El orden de prioridad entre varias ofertas cercanas: Maxiconsumo Merlo, NINI Moreno / Paso del Rey, Yaguar Moreno y Makro Ituzaingó, y después el resto del país. La seed no incluye el programa que eligió una oferta cuando había varias. No se afirma que ese algoritmo haya sido reproducido.
+- La clasificación `PESO` se documentó como productos de código de circulación variable informados a 1 kg. Los 142 registros tienen presentación `1 KG`. El prefijo EAN `2` no alcanza para clasificarlos: también hay productos `UNIDAD` cuyo código empieza con 2.
+- El aviso `REVISAR_PRECIO_VENTA_BAJO` no conserva el umbral que lo disparó.
+
+La venta por peso en el carrito corresponde a una versión posterior. En v0.3 el stock por peso se administra en Inventario; no se vende por peso.
+
+## Calidad y limitaciones
+
+| `calidad_dato` | Productos |
+| --- | ---: |
+| OK | 2299 |
+| SIN_MATCH_MAYORISTA | 1717 |
+| MAYORISTA_>=_MINORISTA | 276 |
+| REVISAR_PRECIO_VENTA_BAJO\|SIN_MATCH_MAYORISTA | 21 |
+
+1717 + 21 = 1738 productos sin coincidencia. No se recuperó el umbral original de `REVISAR_PRECIO_VENTA_BAJO`.
+
+El catálogo trae marcas abreviadas y categorías casi vacías. Esos límites, y las correspondencias de marca que sí se pudieron verificar después, están en [AUDITORIA_CATALOGO.md](AUDITORIA_CATALOGO.md) y [AUDITORIA_MARCAS.md](AUDITORIA_MARCAS.md). Esas auditorías no corrigieron la seed.
+
+La localidad de Makro quedó guardada como `ituzaing?`. La documentación inicial escribía Ituzaingó. El valor de la base no se modificó.
+
+## Tablas
+
+`sqlite_master` muestra 11 tablas del proyecto y la tabla interna `sqlite_sequence`. Las del proyecto son:
+
+- `productos`
+- `precios_minoristas`
+- `precios_mayoristas`
+- `sucursales_dia_merlo`
+- `sucursales_mayoristas_cercanas`
+- `metadata_fuentes`
+- `medios_pago`
 - `ventas`
 - `detalle_venta`
 - `movimientos_stock`
 - `gastos`
-- `medios_pago`
 
-También incluye:
-- `vw_productos_margen`
-- `vw_stock_bajo`
+También hay dos vistas: `vw_productos_margen` y `vw_stock_bajo`.
+
+`medios_pago` no está vacía. La seed trae cinco medios:
+
+- Efectivo
+- Transferencia
+- Débito
+- Crédito
+- Otro
+
+`ventas`, `detalle_venta`, `movimientos_stock` y `gastos` sí están vacías. Confirmar una venta y usar un medio de pago al cobrar corresponde a v0.4. La seed no incluye las tablas del carrito: `scripts/init_dev_db.py` las agrega a la base operacional.
+
+## Integridad de la seed auditada
+
+| Comprobación | Resultado |
+| --- | --- |
+| Ruta | `data/seed/kiosco_merlo_sepa.sqlite` |
+| Tamaño | 24.121.344 bytes |
+| SHA-256 | `501160fc205daaf64ccb1fe6a769e348664eb31465b7ca8a9e1ffb954866037f` |
+| `PRAGMA integrity_check` | ok |
+| `PRAGMA foreign_key_check` | sin filas |
+
+Esos resultados corresponden a la auditoría de solo lectura de esta seed. No describen la base operacional.
+
+## Archivos y reproducibilidad
+
+En el repositorio están la seed, este documento y [schema_kiosco.sql](schema_kiosco.sql).
+
+La documentación original mencionaba estos CSV. No están en el repositorio ni aparecieron en su historial de Git:
+
+- `productos_dia_merlo_combinado.csv`
+- `precios_minoristas_dia_merlo.csv`
+- `precios_mayoristas_match.csv`
+
+Tampoco hay un script o un notebook que haya construido la seed. No se verificaron licencias ni permisos de redistribución de los datos originales.
+
+| Proceso | Situación |
+| --- | --- |
+| Inicializar la base operacional desde esta seed | Disponible. `scripts/init_dev_db.py` copia la seed y agrega la estructura del carrito. Sin `--force` no reemplaza una base operacional ya existente. |
+| Exportar los datos que ya contiene la seed | Posible con SQLite, porque los datos están en el archivo. El repositorio no incluye un exportador. |
+| Reconstruir la seed desde DIA y SEPA | No disponible. Faltan los archivos originales, el criterio exacto de elección entre varias ofertas, el umbral de `REVISAR_PRECIO_VENTA_BAJO` y el procedimiento que generó el SQLite. |
+| Reproducir el archivo SQLite original byte a byte con un proceso independiente | No demostrado. Conservar esta copia conserva estos bytes. No hay un generador que vuelva a producirlos. |
+
+`schema_kiosco.sql` permite conocer la estructura. No trae los 4313 productos ni las ofertas. Empieza con `DROP TABLE` y no debe ejecutarse contra la seed ni contra una base que tenga datos que deban conservarse.
 
 ## Ejemplos SQL
 
 ### Buscar producto
+
 ```sql
 SELECT producto_id, codigo_ean, descripcion, marca, precio_venta_actual, stock_actual
 FROM productos
@@ -87,6 +148,7 @@ WHERE activo = 1
 ```
 
 ### Ver productos con costo mayorista utilizable
+
 ```sql
 SELECT descripcion, precio_compra_actual, precio_venta_actual,
        ROUND(precio_venta_actual - precio_compra_actual, 2) AS margen
@@ -96,17 +158,29 @@ ORDER BY margen DESC;
 ```
 
 ### Productos por peso
+
 ```sql
 SELECT producto_id, codigo_ean, descripcion, precio_venta_actual
 FROM productos
 WHERE tipo_venta = 'PESO' AND activo = 1;
 ```
 
-## Reglas para Cursor / Grok
-1. No cambiar `codigo_ean` a INTEGER.
-2. No borrar físicamente productos con ventas históricas: usar `activo = 0`.
-3. Una venta debe guardarse dentro de una transacción SQLite.
-4. El stock se modifica solo al confirmar/anular ventas o registrar entradas/ajustes.
-5. Para productos `PESO`, manejar stock y cantidades en gramos.
-6. Guardar en `detalle_venta` el precio y costo usados en el momento de la venta; no recalcular ventas históricas con precios actuales.
-7. `precio_compra_referencia` no es un costo contable confirmado.
+## Reglas de desarrollo
+
+El documento principal de las reglas obligatorias es [PROJECT_RULES.md](../PROJECT_RULES.md). Aquí solo se resume lo que afecta a esta base.
+
+Ya implementado:
+
+- No cambiar `codigo_ean` a INTEGER.
+- No borrar físicamente productos con ventas históricas: usar `activo = 0`.
+- El stock solo se modifica mediante operaciones autorizadas y registradas de inventario.
+- Para productos `PESO`, almacenar el stock y las cantidades en gramos.
+- `precio_compra_referencia` no es un costo contable confirmado.
+- El armado del carrito no descuenta stock.
+
+Previsto para versiones futuras:
+
+- La confirmación y la anulación de una venta también podrán modificar el stock, siempre mediante una operación registrada.
+- Una venta confirmada debe guardarse dentro de una transacción SQLite.
+- `detalle_venta` debe conservar el precio y el costo utilizados en el momento de la venta.
+- No se recalculan las ventas históricas con los precios actuales.
