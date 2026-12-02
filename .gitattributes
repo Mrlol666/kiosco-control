@@ -1,0 +1,2 @@
+# Conservar los bytes originales del esquema SQL.
+docs/schema_kiosco.sql text eol=lf
