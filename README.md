@@ -124,26 +124,83 @@ La aplicación trabaja con:
 
 instance/kiosco_dev.sqlite
 
-Para recrear la base de desarrollo:
+Esa base se crea con el paso de inicialización de la instalación. No hace falta ejecutar `docs/schema_kiosco.sql`.
 
-python scripts/init_dev_db.py --force
+## Instalación
 
-## Ejecutar el proyecto
+### Requisitos previos
 
-Activar el entorno virtual:
+- Git.
+- Python 3.12 (recomendado). El proyecto fue desarrollado y probado con Python 3.12.10. La compatibilidad con otras versiones todavía no fue verificada.
 
+### Clonar el repositorio
+
+```bash
+git clone https://github.com/Mrlol666/kiosco-control.git
+```
+
+### Entrar al directorio del proyecto
+
+```bash
+cd kiosco-control
+```
+
+### Crear y activar el entorno en Windows (PowerShell)
+
+```powershell
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
+```
 
-Ejecutar:
+Si PowerShell rechaza el script, ejecutá esto solo para la ventana actual y volvé a activar el entorno:
 
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+```
+
+### Crear y activar el entorno en Linux o macOS
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+Algunas distribuciones de Linux necesitan el paquete `python3-venv` correspondiente a la versión de Python instalada.
+
+### Instalar las dependencias
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+### Inicializar la base operacional
+
+Desde la raíz del proyecto, sin `--force`:
+
+```bash
+python scripts/init_dev_db.py
+```
+
+Si `instance/kiosco_dev.sqlite` todavía no existe, el script la copia desde la seed y agrega la estructura del carrito. Si ya existe, no reemplaza sus datos: solo asegura esa estructura.
+
+`--force` sobrescribe `instance/kiosco_dev.sqlite` con una copia nueva de la seed. Eso borra los datos operativos de esa base. No modifica la seed. No se usa en una instalación habitual.
+
+### Ejecutar la aplicación
+
+```bash
 python run.py
+```
 
-Abrir:
+`run.py` abre el servidor de desarrollo de Flask, pensado para usar la aplicación en la misma computadora. No es un servidor de producción.
+
+### Abrir en el navegador
 
 http://127.0.0.1:5000
 
-## Tests
+### Ejecutar los tests
 
-Desde la raíz del proyecto, con el entorno virtual activado:
+Con el entorno virtual activado, desde la raíz del proyecto:
 
-python -m pytest tests -v
+```bash
+python -m pytest tests -q
+```
