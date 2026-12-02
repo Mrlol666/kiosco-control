@@ -1,5 +1,7 @@
 # Kiosco Control
 
+[![CI](https://github.com/Mrlol666/kiosco-control/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Mrlol666/kiosco-control/actions/workflows/ci.yml)
+
 Kiosco Control es una aplicación web para administrar un kiosco o un pequeño comercio: el catálogo, las existencias y el armado de una venta.
 
 Está pensada para quien atiende el local y no necesita conocer el sistema por dentro. Al mismo tiempo es un proyecto universitario en desarrollo: la versión estable actual es la v0.3 y el cierre de una venta todavía no está implementado.
@@ -77,6 +79,8 @@ Las reglas obligatorias están en [PROJECT_RULES.md](PROJECT_RULES.md).
 ## Pruebas
 
 La v0.3 tiene 200 tests aprobados. Las pruebas que requieren acceso a la base de datos utilizan bases temporales aisladas y no escriben en la base de desarrollo ni en la seed. La integridad de `data/seed/kiosco_merlo_sepa.sqlite` se controla con su hash SHA-256.
+
+La integración continua, definida en [`.github/workflows/ci.yml`](.github/workflows/ci.yml), comprueba automáticamente en Windows, Linux y macOS la instalación de dependencias, la inicialización de la base operacional, el funcionamiento de la página de inicio, la suite de tests y la integridad de la seed.
 
 ## Roadmap
 

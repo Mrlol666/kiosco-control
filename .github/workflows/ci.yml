@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    name: Pruebas (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+          - macos-latest
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Mostrar la versión de Python
+        run: python --version
+
+      - name: Registrar el hash inicial de la seed
+        id: seed
+        run: |
+          hash=$(python -c "import hashlib, pathlib; print(hashlib.sha256(pathlib.Path('data/seed/kiosco_merlo_sepa.sqlite').read_bytes()).hexdigest())")
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+
+      - name: Instalar dependencias
+        run: python -m pip install -r requirements.txt
+
+      - name: Verificar la consistencia de dependencias
+        run: python -m pip check
+
+      - name: Inicializar la base operacional
+        run: python scripts/init_dev_db.py
+
+      - name: Probar la página de inicio
+        run: |
+          python - <<'PY'
+          from app import create_app
+
+          aplicacion = create_app()
+          cliente = aplicacion.test_client()
+          respuesta = cliente.get("/")
+          if respuesta.status_code != 200:
+              raise SystemExit(respuesta.status_code)
+          PY
+
+      - name: Ejecutar la suite de tests
+        run: python -m pytest tests -q
+
+      - name: Verificar que la seed no cambió
+        if: always() && steps.seed.outcome == 'success'
+        run: |
+          actual=$(python -c "import hashlib, pathlib; print(hashlib.sha256(pathlib.Path('data/seed/kiosco_merlo_sepa.sqlite').read_bytes()).hexdigest())")
+          test "$actual" = "${{ steps.seed.outputs.hash }}"
