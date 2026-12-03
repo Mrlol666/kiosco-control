@@ -105,6 +105,7 @@ def listar_lineas(carrito_id: int) -> list[dict]:
             productos.cantidad_presentacion,
             productos.unidad_presentacion,
             productos.tipo_venta,
+            productos.origen_catalogo,
             productos.activo,
             productos.stock_actual,
             productos.precio_venta_actual
@@ -188,6 +189,7 @@ def listar_activos_busqueda() -> list[dict]:
             cantidad_presentacion,
             unidad_presentacion,
             tipo_venta,
+            origen_catalogo,
             precio_venta_actual,
             stock_actual
         FROM productos

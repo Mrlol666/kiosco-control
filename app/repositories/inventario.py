@@ -23,7 +23,10 @@ def obtener_producto(producto_id: int) -> dict | None:
             unidad_stock,
             stock_actual,
             stock_minimo,
-            activo
+            activo,
+            origen_catalogo,
+            cantidad_presentacion,
+            unidad_presentacion
         FROM productos
         WHERE producto_id = ?
         """,
@@ -110,7 +113,10 @@ def listar(
             unidad_stock,
             stock_actual,
             stock_minimo,
-            activo
+            activo,
+            origen_catalogo,
+            cantidad_presentacion,
+            unidad_presentacion
         FROM productos
         {where}
         ORDER BY descripcion COLLATE NOCASE, producto_id
@@ -140,6 +146,44 @@ def contar(
         f"SELECT COUNT(*) AS total FROM productos {where}",
         params,
     ).fetchone()["total"]
+
+
+def listar_candidatos(
+    *,
+    activo: int | None,
+    estado_stock: str,
+    tipo_venta: str | None,
+) -> list[dict]:
+    """Devuelve el inventario filtrado, sin búsqueda textual ni paginación."""
+    where, params = _condiciones(
+        activo=activo,
+        estado_stock=estado_stock,
+        tipo_venta=tipo_venta,
+        ean_exacto=None,
+        like_pattern=None,
+    )
+    filas = get_db().execute(
+        f"""
+        SELECT
+            producto_id,
+            codigo_ean,
+            descripcion,
+            marca,
+            tipo_venta,
+            unidad_stock,
+            stock_actual,
+            stock_minimo,
+            activo,
+            origen_catalogo,
+            cantidad_presentacion,
+            unidad_presentacion
+        FROM productos
+        {where}
+        ORDER BY descripcion COLLATE NOCASE, producto_id
+        """,
+        params,
+    ).fetchall()
+    return [dict(fila) for fila in filas]
 
 
 def actualizar_stock(producto_id: int, stock_actual: int) -> None:

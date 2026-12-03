@@ -7,7 +7,11 @@ from math import ceil
 
 from app.db import begin_immediate, commit_transaccion, rollback_transaccion
 from app.repositories import inventario as inventario_repo
-from app.services.nombres_comerciales import marca_visible
+from app.services.nombres_comerciales import (
+    coincide_consulta,
+    descripcion_visible,
+    marca_visible,
+)
 from app.services.productos import (
     format_cantidad,
     format_stock,
@@ -127,25 +131,35 @@ def listar(q=None, estado=None, activo=None, tipo=None, page=None, page_size=50)
     tipo_sql = None if tipo_norm == "todos" else tipo_norm
     pagina = normalizar_pagina(page)
     tamanio = int(page_size) if int(page_size) > 0 else 50
-    ean_exacto, like_pattern = _busqueda(consulta)
+    ean_exacto = _busqueda(consulta)[0]
     activo_sql = _activo_sql(estado_producto)
-
-    total = inventario_repo.contar(
-        activo=activo_sql,
-        estado_stock=estado_stock,
-        tipo_venta=tipo_sql,
-        ean_exacto=ean_exacto,
-        like_pattern=like_pattern,
-    )
-    filas = inventario_repo.listar(
-        activo=activo_sql,
-        estado_stock=estado_stock,
-        tipo_venta=tipo_sql,
-        ean_exacto=ean_exacto,
-        like_pattern=like_pattern,
-        limit=tamanio,
-        offset=(pagina - 1) * tamanio,
-    )
+    offset = (pagina - 1) * tamanio
+    if consulta and ean_exacto is None:
+        candidatos = inventario_repo.listar_candidatos(
+            activo=activo_sql,
+            estado_stock=estado_stock,
+            tipo_venta=tipo_sql,
+        )
+        coincidencias = [fila for fila in candidatos if coincide_consulta(fila, consulta)]
+        total = len(coincidencias)
+        filas = coincidencias[offset:offset + tamanio]
+    else:
+        total = inventario_repo.contar(
+            activo=activo_sql,
+            estado_stock=estado_stock,
+            tipo_venta=tipo_sql,
+            ean_exacto=ean_exacto,
+            like_pattern=None,
+        )
+        filas = inventario_repo.listar(
+            activo=activo_sql,
+            estado_stock=estado_stock,
+            tipo_venta=tipo_sql,
+            ean_exacto=ean_exacto,
+            like_pattern=None,
+            limit=tamanio,
+            offset=offset,
+        )
     return {
         "items": [_presentar_producto(fila) for fila in filas],
         "total": total,
@@ -543,7 +557,8 @@ def _presentar_producto(fila: dict) -> dict:
     )
     item["estado_stock"] = _estado_de_stock(item.get("stock_actual"), item.get("stock_minimo"))
     item["activo_mostrar"] = "Activo" if item.get("activo") == 1 else "Inactivo"
-    item["marca_mostrar"] = marca_visible(item.get("marca"), item.get("codigo_ean"))
+    item["descripcion_mostrar"] = descripcion_visible(item)
+    item["marca_mostrar"] = marca_visible(item)
     item.update(permisos(item.get("stock_actual"), item.get("activo")))
     return item
 

@@ -2,7 +2,7 @@
 
 Lectura realizada sobre `instance/kiosco_dev.sqlite`. No se modificó esa base ni `data/seed/kiosco_merlo_sepa.sqlite`.
 
-La pantalla de Venta no renombra productos. Muestra la descripción guardada y, cuando existen, la marca y la presentación. Un nombre más claro queda como recomendación, no como cambio aplicado.
+Hasta la fase A.4, la pantalla de Venta mostraba la descripción guardada. Desde esa fase, el nombre visible sale del recurso de nombres comerciales cuando la correspondencia sigue vigente. Los valores guardados no se reescriben. El detalle está en la sección final de este documento.
 
 ## Cifras
 
@@ -78,3 +78,15 @@ Casi no hay categorías cargadas. El filtro existe, pero hoy solo aparece la cat
 3. Renombrar solo con una revisión puntual, usando la descripción mayorista y el EAN como evidencia. Empezar por las gaseosas de marca COCA, SPRIT y FANTA.
 4. Completar categorías solo si van a servir para filtrar. Hoy están vacías.
 5. Revisar las 184 marcas vacías y las 1717 filas sin coincidencia mayorista antes de inventar un nombre.
+
+## Nombres comerciales desde la fase A.4
+
+El recurso `app/data/nombres_comerciales.json` muestra una descripción y una marca comerciales sin reescribir el catálogo. Proviene de las correspondencias aprobadas en la fase A.3, derivadas del catálogo SEPA DIA Merlo. El hash SHA-256 de ese JSON aprobado es `01eb922ab772dac9dc474346a4492eba3fc3bdd7b69e365b888244b3c7174072`.
+
+El archivo de la aplicación agrega metadatos de procedencia. Los 4251 registros conservan el EAN como texto, los valores originales y, por separado, la descripción o la marca propuestas cuando fueron aprobadas. Son 4201 descripciones y 2226 marcas. No certifican al fabricante.
+
+La descripción y la marca se aceptan por separado. Una propuesta se aplica solo si el producto tiene origen `SEPA_DIA_MERLO`, el EAN coincide y el campo guardado es exactamente el original de la correspondencia. Una mayúscula, una tilde o una cadena vacía distinta de null se conservan como edición. Un producto `MANUAL` no recibe alias aunque repita un EAN. Si cambia la presentación o el tipo de venta, no se aplica la descripción comercial. Si el usuario borra una marca que existía, no se restaura.
+
+La evidencia de cada campo distingue una coincidencia directa por EAN, una inferencia contextual, una correspondencia verificada antes y un ajuste de escritura. Hay 73 marcas verificadas anteriormente y 152 inferencias contextuales de marca. El resto de las marcas aprobadas son ampliaciones con evidencia del propio EAN o ajustes de presentación.
+
+La búsqueda compara en minúsculas y sin tildes, pero el nombre visible conserva tildes y eñes. Productos e Inventario, cuando la consulta no es un EAN exacto, traen los candidatos que cumplen los filtros y recién ahí aplican el texto comercial, antes de paginar. Venta suma esos textos a la relevancia que ya existía. Un alias deja de buscarse si la edición manual invalidó esa propuesta.

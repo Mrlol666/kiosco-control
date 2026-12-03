@@ -7,7 +7,11 @@ from math import ceil
 
 from app.db import begin_immediate, commit_transaccion, rollback_transaccion
 from app.repositories import productos as productos_repo
-from app.services.nombres_comerciales import marca_visible
+from app.services.nombres_comerciales import (
+    coincide_consulta,
+    descripcion_visible,
+    marca_visible,
+)
 
 TIPOS_VENTA = {"UNIDAD", "PESO"}
 ESTADOS = {"activos", "inactivos", "todos"}
@@ -241,7 +245,8 @@ def _presentar_listado(fila: dict) -> dict:
     item["codigo_interno"] = _es_codigo_interno(
         item["codigo_ean"], item.get("origen_catalogo")
     )
-    item["marca_mostrar"] = marca_visible(item.get("marca"), item.get("codigo_ean"))
+    item["descripcion_mostrar"] = descripcion_visible(item)
+    item["marca_mostrar"] = marca_visible(item)
     return item
 
 
@@ -295,37 +300,38 @@ def listar(q=None, tipo=None, estado=None, page=None, page_size=50) -> dict:
     pagina = normalizar_pagina(page)
     tamanio = int(page_size) if int(page_size) > 0 else 50
 
-    ean_exacto = None
-    like_pattern = None
-    if consulta:
-        if parece_ean_completo(consulta):
-            ean_exacto = consulta
-        else:
-            like_pattern = patron_like(consulta)
+    ean_exacto = consulta if consulta and parece_ean_completo(consulta) else None
 
     filtros = {
         "tipo_venta": _tipo_sql(tipo_norm),
         "activo": _activo_sql(estado_norm),
         "ean_exacto": ean_exacto,
-        "like_pattern": like_pattern,
         "q": consulta,
     }
-
-    total = productos_repo.contar(
-        tipo_venta=filtros["tipo_venta"],
-        activo=filtros["activo"],
-        ean_exacto=ean_exacto,
-        like_pattern=like_pattern,
-    )
     offset = (pagina - 1) * tamanio
-    filas = productos_repo.listar(
-        tipo_venta=filtros["tipo_venta"],
-        activo=filtros["activo"],
-        ean_exacto=ean_exacto,
-        like_pattern=like_pattern,
-        limit=tamanio,
-        offset=offset,
-    )
+    if consulta and ean_exacto is None:
+        candidatos = productos_repo.listar_candidatos(
+            tipo_venta=filtros["tipo_venta"],
+            activo=filtros["activo"],
+        )
+        coincidencias = [fila for fila in candidatos if coincide_consulta(fila, consulta)]
+        total = len(coincidencias)
+        filas = coincidencias[offset:offset + tamanio]
+    else:
+        total = productos_repo.contar(
+            tipo_venta=filtros["tipo_venta"],
+            activo=filtros["activo"],
+            ean_exacto=ean_exacto,
+            like_pattern=None,
+        )
+        filas = productos_repo.listar(
+            tipo_venta=filtros["tipo_venta"],
+            activo=filtros["activo"],
+            ean_exacto=ean_exacto,
+            like_pattern=None,
+            limit=tamanio,
+            offset=offset,
+        )
     total_paginas = ceil(total / tamanio) if total else 0
 
     return {

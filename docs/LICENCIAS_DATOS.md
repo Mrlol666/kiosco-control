@@ -32,6 +32,8 @@ Las condiciones generales del portal no se confunden con las licencias publicada
 
 La seed `data/seed/kiosco_merlo_sepa.sqlite` es una base transformada para este proyecto. No es una publicación oficial de SEPA.
 
+`app/data/nombres_comerciales.json` es un derivado de ese catálogo: nombres de presentación aprobados en la fase A.3. Usa la misma atribución. No es una certificación de los fabricantes ni una publicación oficial de SEPA.
+
 Según [README_BASE_DATOS.md](README_BASE_DATOS.md), la seed registra:
 
 - fecha minorista: 11 de septiembre de 2026;

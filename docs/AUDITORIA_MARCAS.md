@@ -55,3 +55,9 @@ Tampoco se reescribieron descripciones como `GASEO COLA` o `FIDEO TIRABUZON`. La
 | Marca: MOLIN, almohaditas | Marca: MOLIN |
 
 La búsqueda de Venta acepta la abreviatura y el nombre visible. En una búsqueda de una sola palabra, los resultados con stock positivo quedan antes que otros de coincidencia fuerte. En una búsqueda de dos o más palabras, una coincidencia clara sigue por encima de una coincidencia débil aunque esta tenga stock.
+
+## Recurso aplicado desde la fase A.4
+
+Las 73 correspondencias de esta auditoría siguen en `app/data/nombres_comerciales.json` y ya no viven en un diccionario aparte. El servicio `nombres_comerciales` las aplica junto con el resto de las propuestas aprobadas, solo cuando la marca guardada coincide con la original. Si el usuario la editó, se muestra la suya.
+
+El recurso también incluye descripciones comerciales y marcas ampliadas después de esta auditoría. Una inferencia contextual no es lo mismo que una verificación anterior ni que una coincidencia directa del EAN. Ninguna de esas propuestas certifica al fabricante. La procedencia y las cifras están en `AUDITORIA_CATALOGO.md`.

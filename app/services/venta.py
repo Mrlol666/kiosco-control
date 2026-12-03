@@ -8,7 +8,11 @@ from decimal import Decimal, InvalidOperation
 
 from app.db import begin_immediate, commit_transaccion, rollback_transaccion
 from app.repositories import venta as venta_repo
-from app.services.nombres_comerciales import marca_visible, texto_marcas
+from app.services.nombres_comerciales import (
+    descripcion_visible,
+    marca_visible,
+    textos_busqueda,
+)
 from app.services.productos import ProductoError, actualizar_precio_venta, format_precio
 from app.tiempo import ahora_local
 
@@ -436,8 +440,8 @@ def _presentar_linea(fila: dict) -> dict:
     subtotal = 0.0 if precio is None else float(Decimal(str(precio)) * Decimal(cantidad))
     return {
         "producto_id": fila["producto_id"],
-        "descripcion": fila["descripcion"],
-        "marca": _marca_visible_de(fila),
+        "descripcion": descripcion_visible(fila),
+        "marca": marca_visible(fila),
         "presentacion": _presentacion(fila),
         "detalle": _detalle_visible(fila),
         "cantidad": cantidad,
@@ -501,9 +505,9 @@ def _presentar_busqueda(fila: dict) -> dict:
     stock = None if fila["stock_actual"] is None else _entero(fila["stock_actual"])
     return {
         "producto_id": fila["producto_id"],
-        "descripcion": fila["descripcion"],
+        "descripcion": descripcion_visible(fila),
         "detalle": _detalle_visible(fila),
-        "marca": _marca_visible_de(fila),
+        "marca": marca_visible(fila),
         "presentacion": _presentacion(fila),
         "tipo_venta": fila.get("tipo_venta"),
         "precio_mostrar": format_precio(fila["precio_venta_actual"]),
@@ -560,7 +564,7 @@ def _normalizar(valor) -> str:
 
 
 def _marca_visible_de(fila: dict) -> str:
-    return marca_visible(fila.get("marca"), fila.get("codigo_ean"))
+    return marca_visible(fila)
 
 
 def _resumen_linea(linea: dict) -> str:
@@ -629,8 +633,7 @@ def _texto_busqueda(fila: dict) -> str:
         " ".join(
             parte
             for parte in (
-                fila.get("descripcion"),
-                texto_marcas(fila.get("marca"), fila.get("codigo_ean")),
+                textos_busqueda(fila),
                 fila.get("categoria"),
                 presentacion,
             )
@@ -681,16 +684,19 @@ def _nivel_coincidencia(consulta: str, fila: dict) -> int | None:
     """
     if not consulta:
         return None
-    nombre = _normalizar(fila.get("descripcion"))
+    nombres = {_normalizar(fila.get("descripcion")), _normalizar(descripcion_visible(fila))}
+    nombres.discard("")
     marcas = _marcas_normalizadas(fila)
     texto = " ".join(_tokens(_texto_busqueda(fila)))
     consulta_tokens = _tokens(consulta)
     consulta_unida = " ".join(consulta_tokens)
-    if consulta_unida == nombre:
+    if consulta_unida in nombres:
         return 0
     if consulta_unida in marcas:
         return 50
-    if nombre.startswith(consulta_unida) or any(marca.startswith(consulta_unida) for marca in marcas):
+    if any(candidato.startswith(consulta_unida) for candidato in nombres) or any(
+        marca.startswith(consulta_unida) for marca in marcas
+    ):
         return 100
     if _tokens_presentes(consulta_tokens, texto):
         return 200

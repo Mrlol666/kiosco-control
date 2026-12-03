@@ -53,22 +53,22 @@
             <tbody>
                 {% for producto in items %}
                 <tr>
-                    <td>{{ producto.producto_id }}</td>
-                    <td class="ean">{{ producto.codigo_ean }}</td>
-                    <td>
+                    <td data-label="ID">{{ producto.producto_id }}</td>
+                    <td class="ean" data-label="Código">{{ producto.codigo_ean }}</td>
+                    <td class="cell-titulo" data-label="Descripción">
                         <a href="{{ url_for('productos.detalle', producto_id=producto.producto_id, next=retorno) }}">
-                            {{ producto.descripcion }}
+                            {{ producto.descripcion_mostrar }}
                         </a>
                     </td>
-                    <td>{{ producto.marca_mostrar or "—" }}</td>
-                    <td>{{ producto.tipo_venta_mostrar }}</td>
-                    <td>{{ producto.precio_venta_mostrar }}</td>
-                    <td>{{ producto.stock_mostrar }}</td>
-                    <td>{{ producto.calidad_etiqueta }}</td>
+                    <td data-label="Marca">{{ producto.marca_mostrar or "—" }}</td>
+                    <td data-label="Tipo">{{ producto.tipo_venta_mostrar }}</td>
+                    <td data-label="Precio">{{ producto.precio_venta_mostrar }}</td>
+                    <td data-label="Stock">{{ producto.stock_mostrar }}</td>
+                    <td data-label="Calidad">{{ producto.calidad_etiqueta }}</td>
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="8" class="muted">No hay productos para mostrar.</td>
+                    <td class="is-empty" colspan="8">No hay productos para mostrar.</td>
                 </tr>
                 {% endfor %}
             </tbody>

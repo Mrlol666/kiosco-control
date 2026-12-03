@@ -1,132 +1,210 @@
-"""Nombres comerciales verificados para mostrar, sin modificar el catálogo.
+"""Nombres comerciales para mostrar, sin modificar el catálogo.
 
-Los valores originales de `marca` siguen guardados. Esta capa solo elige
-el texto visible cuando un EAN quedó corroborado. La fecha y las fuentes
-están en docs/AUDITORIA_MARCAS.md.
+El recurso `app/data/nombres_comerciales.json` se carga una vez por proceso.
+La descripción y la marca se resuelven por separado. Una propuesta se aplica
+solo si el producto pertenece al catálogo original y el campo guardado es
+exactamente el valor original de la correspondencia. Una mayúscula, una tilde
+o una cadena vacía distinta de null cuentan como edición y se conservan.
+
+Una edición que vuelva a escribir exactamente el valor original no puede
+distinguirse, con este mecanismo, de un campo que nunca se editó.
 """
 
 from __future__ import annotations
 
-FECHA_CONSULTA = "2026-12-02"
+import json
+import unicodedata
+from pathlib import Path
 
-_LUCCHETTI = {
-    "7790070036438",
-    "7790070317452",
-    "7790070318381",
-    "7790070318398",
-    "7790070320940",
-    "7790070336026",
-    "7790070336118",
-    "7790070336149",
-    "7790070336361",
-    "7790070336385",
-    "7790070431486",
-    "7790070431509",
-    "7790070431516",
-    "7790070433275",
-    "7790070562067",
-    "7790070562074",
-    "7790070562128",
-}
+ORIGEN_CATALOGO = "SEPA_DIA_MERLO"
+_RUTA = Path(__file__).resolve().parent.parent / "data" / "nombres_comerciales.json"
+_INDICE: dict[str, dict] | None = None
 
-_LA_SERENISIMA = {
-    "7790742222909",
-    "7790742223005",
-    "7790742223104",
-    "7790742335500",
-    "7790742335609",
-    "7790742348005",
-    "7790742348302",
-    "7790742363008",
-    "7790742363107",
-    "7790742436207",
-    "7790742625205",
-    "7790742625304",
-}
-
-_COCA_COLA = {
-    "7790895000218",
-    "7790895000232",
-    "7790895000430",
-    "7790895000782",
-    "7790895000997",
-    "7790895001413",
-    "7790895001451",
-    "7790895001482",
-    "7790895005794",
-    "7790895006418",
-    "7790895007217",
-    "7790895012259",
-    "7790895012273",
-    "7790895012440",
-    "7790895067532",
-    "7790895067556",
-    "7790895067570",
-    "7790895067617",
-    "7790895068096",
-    "7790895642081",
-    "7790895642104",
-    "7790895650048",
-    "7790895650833",
-    "7790895650840",
-    "7790895650864",
-    "7790895651571",
-}
-
-_MOLINOS_ALA = {
-    "7791120031557",
-    "7791120031564",
-    "7791120037559",
-    "7791120037566",
-    "7791120098093",
-    "7791120098109",
-    "7791120098116",
-    "7791120098888",
-    "7791120100819",
-    "7791120102769",
-    "7791120103148",
-    "7791120103858",
-    "7791120104954",
-}
-
-_LA_PAULINA = {
-    "7790398100118",
-    "7794990879656",
-    "7794990880003",
-}
-
-POR_EAN = {
-    **{ean: "Lucchetti" for ean in _LUCCHETTI},
-    **{ean: "La Serenísima" for ean in _LA_SERENISIMA},
-    **{ean: "Coca-Cola" for ean in _COCA_COLA},
-    **{ean: "Molinos Ala" for ean in _MOLINOS_ALA},
-    **{ean: "La Paulina" for ean in _LA_PAULINA},
-    "7790272001029": "Natura",
-    "7791293051574": "Rexona",
-}
+_CLAVES = (
+    "codigo_ean",
+    "descripcion_original",
+    "marca_original",
+    "cantidad_presentacion",
+    "unidad_presentacion",
+    "tipo_venta",
+)
 
 
-def marca_visible(marca, codigo_ean=None) -> str:
-    """Devuelve el nombre comercial verificado para ese EAN.
+class ErrorNombresComerciales(RuntimeError):
+    """El recurso de nombres comerciales falta o no tiene la estructura esperada."""
 
-    Una correspondencia verificada tiene prioridad sobre la marca original,
-    aunque esa marca sea None o esté vacía. Si el EAN no tiene
-    correspondencia, devuelve la marca original sin espacios laterales, o una
-    cadena vacía cuando no hay marca. No escribe en el catálogo.
+
+def ruta_recurso() -> Path:
+    """Devuelve la ruta del JSON, anclada al archivo del módulo."""
+    return _RUTA
+
+
+def cargar_indice(ruta: Path | None = None) -> dict[str, dict]:
+    """Lee y valida el recurso. No abre la seed ni la base operacional.
+
+    Excepciones:
+        ErrorNombresComerciales: el archivo no existe, no es JSON válido,
+        no tiene la estructura esperada o repite un EAN.
     """
-    original = "" if marca is None else str(marca).strip()
-    ean = "" if codigo_ean is None else str(codigo_ean).strip()
-    return POR_EAN.get(ean, original)
+    origen = _RUTA if ruta is None else Path(ruta)
+    if not origen.is_file():
+        raise ErrorNombresComerciales(
+            f"No se encontró el recurso de nombres comerciales: {origen}"
+        )
+    try:
+        datos = json.loads(origen.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise ErrorNombresComerciales(
+            f"El recurso de nombres comerciales no es JSON válido: {origen}"
+        ) from error
+    if not isinstance(datos, dict) or not isinstance(datos.get("registros"), list):
+        raise ErrorNombresComerciales(
+            "El recurso de nombres comerciales debe incluir una lista 'registros'."
+        )
+    indice: dict[str, dict] = {}
+    for registro in datos["registros"]:
+        if not isinstance(registro, dict):
+            raise ErrorNombresComerciales(
+                "Cada correspondencia del recurso debe ser un objeto."
+            )
+        faltantes = [clave for clave in _CLAVES if clave not in registro]
+        if faltantes:
+            raise ErrorNombresComerciales(
+                "Faltan campos en una correspondencia: " + ", ".join(faltantes)
+            )
+        ean = registro["codigo_ean"]
+        if not isinstance(ean, str) or not ean:
+            raise ErrorNombresComerciales(
+                "codigo_ean debe ser texto y no puede estar vacío."
+            )
+        if ean in indice:
+            raise ErrorNombresComerciales(
+                f"El recurso repite el EAN {ean}."
+            )
+        indice[ean] = registro
+    return indice
 
 
-def texto_marcas(marca, codigo_ean=None) -> str:
-    """Junta la marca original y la visible para poder buscar por las dos.
+def indice() -> dict[str, dict]:
+    """Devuelve el índice en memoria, cargándolo una sola vez."""
+    global _INDICE
+    if _INDICE is None:
+        _INDICE = cargar_indice()
+    return _INDICE
 
-    Si no hay correspondencia, o si el nombre visible solo cambia mayúsculas,
-    devuelve la marca original. No modifica los datos guardados.
+
+def correspondencia(codigo_ean: str | None) -> dict | None:
+    """Busca la correspondencia por EAN. No consulta la base."""
+    if codigo_ean is None:
+        return None
+    return indice().get(str(codigo_ean))
+
+
+def descripcion_visible(producto: dict) -> str:
+    """Elige la descripción comercial si la correspondencia sigue vigente."""
+    guardada = _texto(producto.get("descripcion"))
+    registro = _registro_aplicable(producto)
+    if registro is None or "descripcion_propuesta" not in registro:
+        return guardada
+    if not _presentacion_vigente(producto, registro):
+        return guardada
+    if not _igual_exacto(producto.get("descripcion"), registro.get("descripcion_original")):
+        return guardada
+    return str(registro["descripcion_propuesta"])
+
+
+def marca_visible(producto: dict) -> str:
+    """Elige la marca comercial si la correspondencia sigue vigente.
+
+    Si el usuario borró una marca que existía, no se restaura. Si la marca
+    original era nula y sigue nula, sí puede aplicarse la propuesta. Una
+    cadena vacía no equivale a null.
     """
-    original = "" if marca is None else str(marca).strip()
-    visible = marca_visible(original, codigo_ean)
-    if not visible or visible.casefold() == original.casefold():
-        return original
-    return f"{original} {visible}"
+    guardada = _texto(producto.get("marca"))
+    registro = _registro_aplicable(producto)
+    if registro is None or "marca_propuesta" not in registro:
+        return guardada
+    if not _igual_exacto(producto.get("marca"), registro.get("marca_original")):
+        return guardada
+    return str(registro["marca_propuesta"])
+
+
+def textos_busqueda(producto: dict) -> str:
+    """Junta los textos guardados y solo los alias que siguen vigentes.
+
+    La normalización de mayúsculas y tildes queda para quien compara. Esta
+    función no genera el nombre visible.
+    """
+    partes = [
+        producto.get("codigo_ean"),
+        producto.get("descripcion"),
+        producto.get("marca"),
+    ]
+    descripcion = descripcion_visible(producto)
+    marca = marca_visible(producto)
+    if descripcion != _texto(producto.get("descripcion")):
+        partes.append(descripcion)
+    if marca != _texto(producto.get("marca")):
+        partes.append(marca)
+    return " ".join(str(parte) for parte in partes if parte)
+
+
+def normalizar_comparacion(valor) -> str:
+    """Minúsculas y sin tildes, solo para comparar. No es un nombre visible."""
+    if valor is None:
+        return ""
+    texto = unicodedata.normalize("NFD", str(valor))
+    texto = "".join(caracter for caracter in texto if unicodedata.category(caracter) != "Mn")
+    return " ".join(texto.casefold().split())
+
+
+def coincide_consulta(producto: dict, consulta: str) -> bool:
+    """Exige todos los términos en los textos vigentes, sin importar su orden.
+
+    Cada término admite coincidencia parcial y conserva los signos literales.
+    Los servicios de listado resuelven los EAN completos por separado.
+    """
+    terminos = normalizar_comparacion(consulta).split()
+    if not terminos:
+        return True
+    texto = normalizar_comparacion(textos_busqueda(producto))
+    return all(termino in texto for termino in terminos)
+
+
+def _registro_aplicable(producto: dict) -> dict | None:
+    if (producto.get("origen_catalogo") or "") != ORIGEN_CATALOGO:
+        return None
+    return correspondencia(producto.get("codigo_ean"))
+
+
+def _texto(valor) -> str:
+    if valor is None:
+        return ""
+    return str(valor)
+
+
+def _igual_exacto(actual, original) -> bool:
+    if actual is None or original is None:
+        return actual is original
+    return actual == original
+
+
+def _numero(valor) -> float | None:
+    if valor is None or valor == "":
+        return None
+    return float(valor)
+
+
+def _presentacion_vigente(producto: dict, registro: dict) -> bool:
+    if str(producto.get("tipo_venta") or "") != str(registro.get("tipo_venta") or ""):
+        return False
+    cantidad_actual = _numero(producto.get("cantidad_presentacion"))
+    cantidad_original = _numero(registro.get("cantidad_presentacion"))
+    if cantidad_actual is None or cantidad_original is None:
+        if cantidad_actual != cantidad_original:
+            return False
+    elif abs(cantidad_actual - cantidad_original) > 1e-6:
+        return False
+    unidad_actual = str(producto.get("unidad_presentacion") or "").strip().casefold()
+    unidad_original = str(registro.get("unidad_presentacion") or "").strip().casefold()
+    return unidad_actual == unidad_original

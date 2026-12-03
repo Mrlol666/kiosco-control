@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Movimientos — {{ producto.descripcion }}{% endblock %}
+{% block title %}Movimientos — {{ producto.descripcion_mostrar }}{% endblock %}
 
 {% block content %}
 {% set fallback_endpoint = "inventario.listado" %}
@@ -9,7 +9,7 @@
 {% include "partials/retorno.html" %}
 
 <section class="panel">
-    <h1>{{ producto.descripcion }}</h1>
+    <h1>{{ producto.descripcion_mostrar }}</h1>
     <p class="muted">
         Código <span class="ean">{{ producto.codigo_ean }}</span>
         · {{ producto.tipo_venta_mostrar }}
@@ -47,14 +47,14 @@
             <tbody>
                 {% for item in items %}
                 <tr>
-                    <td>{{ item.fecha_hora }}</td>
-                    <td>{{ item.accion }}</td>
-                    <td>{{ item.cantidad_mostrar }}</td>
-                    <td>{{ item.motivo }}</td>
+                    <td data-label="Fecha y hora">{{ item.fecha_hora }}</td>
+                    <td data-label="Acción">{{ item.accion }}</td>
+                    <td data-label="Cantidad">{{ item.cantidad_mostrar }}</td>
+                    <td data-label="Motivo">{{ item.motivo }}</td>
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="4" class="muted">Este producto todavía no tiene movimientos.</td>
+                    <td class="is-empty" colspan="4">Este producto todavía no tiene movimientos.</td>
                 </tr>
                 {% endfor %}
             </tbody>

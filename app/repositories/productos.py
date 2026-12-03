@@ -15,7 +15,9 @@ COLUMNAS_LISTADO = """
     stock_actual,
     calidad_dato,
     activo,
-    origen_catalogo
+    origen_catalogo,
+    cantidad_presentacion,
+    unidad_presentacion
 """
 
 COLUMNAS_DETALLE = """
@@ -34,6 +36,8 @@ COLUMNAS_DETALLE = """
     stock_minimo,
     activo,
     origen_catalogo,
+    cantidad_presentacion,
+    unidad_presentacion,
     calidad_dato,
     precio_venta_dia_28,
     precio_venta_dia_64,
@@ -111,6 +115,27 @@ def listar(
         LIMIT ? OFFSET ?
     """
     params.extend([limit, offset])
+    filas = get_db().execute(sql, params).fetchall()
+    return [dict(fila) for fila in filas]
+
+
+def listar_candidatos(
+    *,
+    tipo_venta: str | None = None,
+    activo: int | None = None,
+) -> list[dict]:
+    """Devuelve los productos que cumplen los filtros estructurados, sin paginar.
+
+    No aplica la búsqueda textual. El servicio la resuelve con los nombres
+    comerciales antes de paginar.
+    """
+    where, params = _armar_filtros(tipo_venta, activo, None, None)
+    sql = f"""
+        SELECT {COLUMNAS_LISTADO}
+        FROM productos
+        {where}
+        ORDER BY descripcion COLLATE NOCASE, producto_id
+    """
     filas = get_db().execute(sql, params).fetchall()
     return [dict(fila) for fila in filas]
 

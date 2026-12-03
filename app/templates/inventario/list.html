@@ -60,21 +60,21 @@
             <tbody>
                 {% for item in items %}
                 <tr>
-                    <td class="ean">{{ item.codigo_ean }}</td>
-                    <td>
+                    <td class="ean" data-label="Código">{{ item.codigo_ean }}</td>
+                    <td class="cell-titulo" data-label="Producto">
                         <a class="product-link" href="{{ url_for('productos.detalle', producto_id=item.producto_id, next=retorno) }}">
-                            {{ item.descripcion }}
+                            {{ item.descripcion_mostrar }}
                         </a>
                         {% if item.marca_mostrar %}
                         <div class="muted">Marca: {{ item.marca_mostrar }}</div>
                         {% endif %}
                     </td>
-                    <td>{{ item.tipo_venta_mostrar }}</td>
-                    <td>{{ item.stock_mostrar }}</td>
-                    <td>{{ item.stock_minimo_mostrar }}</td>
-                    <td>{{ item.estado_stock }}</td>
-                    <td>{{ item.activo_mostrar }}</td>
-                    <td>
+                    <td data-label="Forma de venta">{{ item.tipo_venta_mostrar }}</td>
+                    <td data-label="Stock actual">{{ item.stock_mostrar }}</td>
+                    <td data-label="Stock mínimo">{{ item.stock_minimo_mostrar }}</td>
+                    <td data-label="Estado de stock">{{ item.estado_stock }}</td>
+                    <td data-label="Estado">{{ item.activo_mostrar }}</td>
+                    <td data-label="Acción">
                         <div class="row-actions">
                             {% if item.puede_inicial %}
                             <a href="{{ url_for('inventario.inicial', producto_id=item.producto_id, next=retorno) }}">Registrar stock inicial</a>
@@ -86,7 +86,7 @@
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="8" class="muted">No se encontraron productos con los filtros seleccionados.</td>
+                    <td class="is-empty" colspan="8">No se encontraron productos con los filtros seleccionados.</td>
                 </tr>
                 {% endfor %}
             </tbody>

@@ -30,7 +30,7 @@ Busca ordenar tres tareas que suelen quedar en papel o en planillas separadas:
 
 ### Productos
 
-Catálogo con el conjunto inicial de 4313 productos de referencia. Permite listar, buscar por descripción, marca o código, filtrar, ver el detalle, crear, editar, desactivar y reactivar. Distingue venta por unidad y por peso. Un producto nuevo sin código de barras recibe un código interno. El precio de venta y el stock mínimo se configuran en el producto. El stock actual no se edita desde este módulo.
+Catálogo con el conjunto inicial de 4313 productos de referencia. Permite listar, buscar por descripción, marca o código, filtrar, ver el detalle, crear, editar, desactivar y reactivar. Cuando hay una correspondencia vigente, la pantalla muestra un nombre comercial y deja guardado el texto original. Distingue venta por unidad y por peso. Un producto nuevo sin código de barras recibe un código interno. El precio de venta y el stock mínimo se configuran en el producto. El stock actual no se edita desde este módulo.
 
 El inicio muestra un resumen del catálogo y del inventario: activos, inactivos, unidad, peso, sin stock inicial y stock bajo. No incluye ventas ni reportes.
 
