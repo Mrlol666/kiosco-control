@@ -125,7 +125,9 @@ La documentación original mencionaba estos CSV. No están en el repositorio ni 
 - `precios_minoristas_dia_merlo.csv`
 - `precios_mayoristas_match.csv`
 
-Tampoco hay un script o un notebook que haya construido la seed. No se verificaron licencias ni permisos de redistribución de los datos originales.
+Tampoco hay un script o un notebook que haya construido la seed.
+
+El 2 de diciembre de 2026 se identificaron las licencias publicadas en las fichas oficiales de los datasets minorista y mayorista. Ese hallazgo no permite comprobar las condiciones específicas de las copias originales utilizadas, porque esos archivos no fueron recuperados. El detalle está en [LICENCIAS_DATOS.md](LICENCIAS_DATOS.md).
 
 | Proceso | Situación |
 | --- | --- |

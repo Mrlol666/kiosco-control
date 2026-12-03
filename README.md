@@ -128,6 +128,8 @@ El repositorio se publica durante el desarrollo para conservar el historial del 
 - [docs/schema_kiosco.sql](docs/schema_kiosco.sql) — esquema de referencia. No ejecutarlo contra la seed ni contra una base con datos que deban conservarse.
 - [docs/AUDITORIA_CATALOGO.md](docs/AUDITORIA_CATALOGO.md) — lectura del catálogo, sin modificar datos.
 - [docs/AUDITORIA_MARCAS.md](docs/AUDITORIA_MARCAS.md) — marcas verificadas y casos pendientes.
+- [docs/LICENCIAS_DATOS.md](docs/LICENCIAS_DATOS.md) — licencia del código propio y condiciones de los datos externos.
+- [docs/METODOLOGIA_DESARROLLO.md](docs/METODOLOGIA_DESARROLLO.md) — proceso de desarrollo y supervisión del estudiante.
 
 ## Base de datos
 
@@ -253,3 +255,13 @@ python -m flask --app run run --debug
 ```
 
 Ese modo tampoco convierte al servidor de Flask en un servidor de producción. La aplicación sigue escuchando solo en esta computadora.
+
+## Licencia
+
+El código propio de Kiosco Control se distribuye bajo la licencia MIT. El aviso es `Copyright (c) 2026 Mrlol666`. El texto está en [LICENSE](LICENSE).
+
+Los datos SEPA y los demás materiales de terceros se rigen por condiciones independientes. El detalle está en [docs/LICENCIAS_DATOS.md](docs/LICENCIAS_DATOS.md).
+
+## Metodología de desarrollo
+
+Es un proyecto universitario. Se desarrolla de forma incremental y con asistencia de inteligencia artificial. El estudiante supervisa las propuestas, toma las decisiones y aprueba los cambios. El proceso está descrito en [docs/METODOLOGIA_DESARROLLO.md](docs/METODOLOGIA_DESARROLLO.md).
