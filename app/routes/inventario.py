@@ -6,7 +6,6 @@ from flask import (
     redirect,
     render_template,
     request,
-    url_for,
 )
 
 from app.forms import AjusteForm, DescuentoForm, ReposicionForm, StockInicialForm

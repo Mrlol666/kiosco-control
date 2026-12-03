@@ -82,6 +82,28 @@ La v0.3 tiene 200 tests aprobados. Las pruebas que requieren acceso a la base de
 
 La integración continua, definida en [`.github/workflows/ci.yml`](.github/workflows/ci.yml), comprueba automáticamente en Windows, Linux y macOS la instalación de dependencias, la inicialización de la base operacional, el funcionamiento de la página de inicio, la suite de tests y la integridad de la seed.
 
+## Calidad del código
+
+Ruff analiza el código de forma estática. Complementa a pytest y no lo reemplaza. No hace falta instalarlo para usar la aplicación. Su versión está fijada en `requirements-dev.txt` y la configuración está en `pyproject.toml`. Las reglas iniciales son E4, E7, E9 y F. No se aplican correcciones automáticas. El script de inicialización tiene una excepción E402 localizada, porque la raíz del proyecto debe estar en `sys.path` antes de importar la aplicación.
+
+GitHub Actions ejecuta Ruff y pytest en Windows, Linux y macOS.
+
+Con el entorno virtual ya activado:
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m ruff check .
+python -m pytest tests -q
+```
+
+El resultado esperado de Ruff es:
+
+```text
+All checks passed!
+```
+
+La instalación habitual de la aplicación sigue usando `requirements.txt`.
+
 ## Roadmap
 
 - v0.1 — completada

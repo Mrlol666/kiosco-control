@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.db import aplicar_estructura_v03
+# La raíz debe estar en sys.path antes de importar app.
+from app.db import aplicar_estructura_v03  # noqa: E402
 
 SEED = ROOT / "data" / "seed" / "kiosco_merlo_sepa.sqlite"
 DEST = ROOT / "instance" / "kiosco_dev.sqlite"

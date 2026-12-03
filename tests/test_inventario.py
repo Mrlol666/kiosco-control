@@ -720,14 +720,14 @@ def test_ajuste_por_conteo_unidad_baja_y_sube(client, app):
     )
     assert _stock(app, 6) == 20
 
-    baja = _post_ajuste(client, 6, "18")
+    _post_ajuste(client, 6, "18")
     assert _stock(app, 6) == 18
     assert _movimientos(app, 6)[1]["cantidad"] == -2
     assert _movimientos(app, 6)[1]["motivo"] == "DIFERENCIA_INVENTARIO"
     assert _movimientos(app, 6)[1]["unidad"] == "UNIDAD"
 
     _post_inicial_no = None
-    alta = _post_ajuste(client, 6, "23")
+    _post_ajuste(client, 6, "23")
     assert _stock(app, 6) == 23
     assert _movimientos(app, 6)[2]["cantidad"] == 5
     assert _movimientos(app, 6)[2]["motivo"] == "DIFERENCIA_INVENTARIO"
@@ -748,13 +748,13 @@ def test_ajuste_por_conteo_desde_veinte(client, app):
 
 def test_ajuste_por_conteo_peso(client, app):
     _post_inicial(client, 3, "2", "KG")
-    baja = _post_ajuste(client, 3, "1,8", unidad="KG")
+    _post_ajuste(client, 3, "1,8", unidad="KG")
     assert _stock(app, 3) == 1800
     assert _movimientos(app, 3)[-1]["cantidad"] == -200
     assert _movimientos(app, 3)[-1]["unidad"] == "G"
     assert _movimientos(app, 3)[-1]["motivo"] == "DIFERENCIA_INVENTARIO"
 
-    alta = _post_ajuste(client, 3, "2,3", unidad="KG")
+    _post_ajuste(client, 3, "2,3", unidad="KG")
     assert _stock(app, 3) == 2300
     assert _movimientos(app, 3)[-1]["cantidad"] == 500
     assert _movimientos(app, 3)[-1]["motivo"] == "DIFERENCIA_INVENTARIO"
@@ -803,7 +803,7 @@ def test_descuento_peso_gramos_y_kilogramos(client, app):
 
 def test_descuento_peso_en_kilogramos_y_rechazos(client, app):
     _post_inicial(client, 3, "250", "G")
-    kilos = _post_descuento(client, 3, "0,1", "VENCIMIENTO", unidad="KG")
+    _post_descuento(client, 3, "0,1", "VENCIMIENTO", unidad="KG")
     assert _stock(app, 3) == 150
     assert _movimientos(app, 3)[-1]["cantidad"] == -100
 

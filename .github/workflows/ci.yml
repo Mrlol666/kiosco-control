@@ -36,7 +36,9 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
 
       - name: Mostrar la versión de Python
         run: python --version
@@ -47,11 +49,14 @@ jobs:
           hash=$(python -c "import hashlib, pathlib; print(hashlib.sha256(pathlib.Path('data/seed/kiosco_merlo_sepa.sqlite').read_bytes()).hexdigest())")
           echo "hash=$hash" >> "$GITHUB_OUTPUT"
 
-      - name: Instalar dependencias
-        run: python -m pip install -r requirements.txt
+      - name: Instalar dependencias de desarrollo
+        run: python -m pip install -r requirements-dev.txt
 
       - name: Verificar la consistencia de dependencias
         run: python -m pip check
+
+      - name: Ejecutar análisis estático con Ruff
+        run: python -m ruff check .
 
       - name: Inicializar la base operacional
         run: python scripts/init_dev_db.py
