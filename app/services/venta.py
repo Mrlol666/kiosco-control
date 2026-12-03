@@ -1,3 +1,5 @@
+"""Armado del carrito. No descuenta stock ni confirma la venta."""
+
 from __future__ import annotations
 
 import re
@@ -24,6 +26,15 @@ SUSTITUCIONES = {
 
 
 class VentaError(Exception):
+    """Error del servicio de venta, con mensajes para mostrar al usuario.
+
+    No revierte transacciones por sí misma. El rollback lo hace _ejecutar
+    después de haber iniciado la transacción.
+
+    Atributos:
+        mensajes: textos para mostrar al usuario.
+    """
+
     def __init__(self, mensajes: str | list[str]):
         if isinstance(mensajes, str):
             mensajes = [mensajes]
@@ -32,6 +43,14 @@ class VentaError(Exception):
 
 
 def asegurar_activo(carrito_id) -> int:
+    """Devuelve el carrito EN_CURSO indicado o crea uno nuevo.
+
+    No guarda líneas, precios ni stock en la sesión. Si crea un carrito,
+    confirma ese alta. No modifica existencias.
+
+    Retorna:
+        El identificador del carrito activo.
+    """
     identificador = _identificador(carrito_id)
     if identificador is not None:
         carrito = venta_repo.obtener_carrito(identificador)
@@ -43,6 +62,15 @@ def asegurar_activo(carrito_id) -> int:
 
 
 def agregar_producto(carrito_id: int, producto_id: int, cantidad) -> None:
+    """Suma unidades de un producto al carrito en curso.
+
+    Solo admite productos activos, por unidad y con precio. La cantidad debe
+    ser un entero mayor que cero y el total de la línea no puede superar el
+    stock disponible. No descuenta existencias.
+
+    Excepciones:
+        VentaError: carrito inválido, producto no vendible o stock insuficiente.
+    """
     pedida = _cantidad_unidad(cantidad)
 
     def operacion() -> None:
@@ -58,6 +86,16 @@ def agregar_producto(carrito_id: int, producto_id: int, cantidad) -> None:
 
 
 def editar_cantidad(carrito_id: int, producto_id: int, cantidad) -> str:
+    """Reemplaza la cantidad de una línea o la elimina si el valor es cero.
+
+    Una cantidad cero no se guarda: se quita la línea y el retorno es
+    «quitado». Cualquier otra cantidad válida deja «actualizada». No modifica
+    el stock.
+
+    Excepciones:
+        VentaError: la línea no existe, la cantidad no es un entero positivo
+        dentro del stock o el producto ya no es vendible.
+    """
     if _es_cero(cantidad):
         def quitar() -> None:
             _requerir_en_curso(carrito_id)
@@ -84,6 +122,11 @@ def editar_cantidad(carrito_id: int, producto_id: int, cantidad) -> str:
 
 
 def quitar_producto(carrito_id: int, producto_id: int) -> None:
+    """Quita una línea del carrito en curso. No modifica el stock.
+
+    Excepciones:
+        VentaError: no hay una venta en curso válida.
+    """
     def operacion() -> None:
         _requerir_en_curso(carrito_id)
         venta_repo.quitar_linea(carrito_id, producto_id)
@@ -92,6 +135,13 @@ def quitar_producto(carrito_id: int, producto_id: int) -> None:
 
 
 def cancelar_activo(carrito_id: int, *, confirmar: bool) -> None:
+    """Vacía las líneas y borra la etiqueta, conservando el mismo carrito.
+
+    No descuenta ni repone stock. Exige confirmación.
+
+    Excepciones:
+        VentaError: falta la confirmación o el carrito no está en curso.
+    """
     if not confirmar:
         raise VentaError("Confirmá si querés cancelar la venta actual.")
 
@@ -104,6 +154,17 @@ def cancelar_activo(carrito_id: int, *, confirmar: bool) -> None:
 
 
 def dejar_pendiente(carrito_id: int, etiqueta=None) -> int:
+    """Pasa el carrito a PENDIENTE y abre otro EN_CURSO.
+
+    Guarda la etiqueta enviada, incluso si queda vacía. El carrito pendiente
+    conserva sus líneas. No modifica el stock.
+
+    Retorna:
+        El identificador del nuevo carrito en curso.
+
+    Excepciones:
+        VentaError: el carrito está vacío o no está en curso.
+    """
     texto = _etiqueta(etiqueta)
 
     def operacion() -> int:
@@ -122,10 +183,23 @@ def dejar_pendiente(carrito_id: int, etiqueta=None) -> int:
 
 
 def listar_pendientes() -> list[dict]:
+    """Resume los carritos PENDIENTE con sus precios actuales. Solo lee."""
     return [_resumen_pendiente(fila) for fila in venta_repo.listar_pendientes()]
 
 
 def retomar(carrito_actual_id: int, pendiente_id: int, *, confirmar: bool) -> int:
+    """Vuelve a dejar un pendiente como carrito EN_CURSO.
+
+    Si el carrito actual está vacío, se elimina. Si tiene productos, hace
+    falta confirmar: pasa a PENDIENTE y conserva la etiqueta que ya tenía.
+    No modifica el stock.
+
+    Retorna:
+        El identificador del carrito retomado.
+
+    Excepciones:
+        VentaError: el pendiente no existe o falta confirmar el reemplazo.
+    """
     def operacion() -> int:
         _requerir_en_curso(carrito_actual_id)
         pendiente = venta_repo.obtener_carrito(pendiente_id)
@@ -150,6 +224,11 @@ def retomar(carrito_actual_id: int, pendiente_id: int, *, confirmar: bool) -> in
 
 
 def descartar_pendiente(pendiente_id: int, *, confirmar: bool) -> None:
+    """Elimina un carrito PENDIENTE y sus líneas. No modifica el stock.
+
+    Excepciones:
+        VentaError: falta la confirmación o el pendiente no existe.
+    """
     if not confirmar:
         raise VentaError("Confirmá si querés descartar este pendiente.")
 
@@ -163,6 +242,14 @@ def descartar_pendiente(pendiente_id: int, *, confirmar: bool) -> None:
 
 
 def actualizar_precio(producto_id: int, precio) -> None:
+    """Actualiza el precio de venta del producto y lo deja confirmado.
+
+    No aplica un descuento a la línea ni cambia el stock. El carrito vuelve
+    a leer ese precio al calcular subtotales.
+
+    Excepciones:
+        VentaError: el producto o el precio no se pudieron actualizar.
+    """
     try:
         actualizar_precio_venta(producto_id, precio)
     except ProductoError as error:
@@ -170,6 +257,16 @@ def actualizar_precio(producto_id: int, precio) -> None:
 
 
 def buscar(q=None, categoria=None, pagina=1, tamanio: int = TAMANIO_BUSQUEDA) -> dict:
+    """Busca productos activos, ordena todo el resultado y después pagina.
+
+    No escribe en la base ni descuenta stock. También admite una búsqueda solo
+    por categoría. El resultado queda vacío cuando tanto la consulta textual
+    como la categoría están vacías. La categoría, si viene informada, filtra
+    por igualdad normalizada.
+
+    Retorna:
+        La página pedida, el total y los datos para seguir paginando.
+    """
     consulta = (q or "").strip()
     categoria_texto = (categoria or "").strip()
     if not consulta and not categoria_texto:
@@ -199,6 +296,16 @@ def buscar(q=None, categoria=None, pagina=1, tamanio: int = TAMANIO_BUSQUEDA) ->
 
 
 def ordenar_busqueda(filas: list[dict], consulta: str, categoria: str = "") -> list[dict]:
+    """Ordena coincidencias antes de paginar.
+
+    La relevancia textual manda. En una consulta de una palabra, las
+    coincidencias claras comparten banda y, dentro de ella, se prioriza un
+    producto disponible. Disponible exige venta por unidad, precio de venta
+    configurado y stock inicializado mayor que cero. Una coincidencia débil
+    no queda delante de una clara. Con dos o más palabras, el nivel textual
+    precede a esa disponibilidad. El orden es estable por nombre e
+    identificador.
+    """
     categoria_norm = _normalizar(categoria)
     consulta_norm = _normalizar(consulta)
     puntuados = []
@@ -218,10 +325,19 @@ def ordenar_busqueda(filas: list[dict], consulta: str, categoria: str = "") -> l
 
 
 def listar_categorias() -> list[str]:
+    """Devuelve las categorías cargadas en productos activos. Solo lee."""
     return venta_repo.listar_categorias()
 
 
 def leer(carrito_id: int) -> dict:
+    """Calcula líneas, subtotales y total con los precios actuales.
+
+    No guarda esos importes ni modifica el stock. Avisa si una cantidad pedida
+    ya no entra en el stock disponible, sin corregirla.
+
+    Excepciones:
+        VentaError: el carrito no existe.
+    """
     carrito = venta_repo.obtener_carrito(carrito_id)
     if carrito is None:
         raise VentaError("El carrito no existe.")
@@ -243,6 +359,15 @@ def leer(carrito_id: int) -> dict:
 
 
 def _ejecutar(operacion):
+    """Ejecuta un cambio del carrito dentro de una transacción inmediata.
+
+    begin_immediate queda fuera del bloque que captura errores. Una vez
+    iniciada la transacción, la operación y su confirmación están protegidas:
+    VentaError u otro error revierten el carrito. No toca el stock.
+
+    Excepciones:
+        VentaError: el error original o un fallo genérico de guardado.
+    """
     begin_immediate()
     try:
         resultado = operacion()
@@ -271,6 +396,14 @@ def _producto_en_transaccion(producto_id: int) -> dict:
 
 
 def _validar_vendible(producto: dict) -> None:
+    """Exige un producto activo, por unidad y con precio de venta.
+
+    La venta por peso no está implementada y se rechaza. No consulta ni
+    modifica el stock.
+
+    Excepciones:
+        VentaError: el producto no puede agregarse al carrito.
+    """
     if producto["activo"] != 1:
         raise VentaError("Este producto está inactivo.")
     if producto["tipo_venta"] != "UNIDAD":
@@ -280,6 +413,14 @@ def _validar_vendible(producto: dict) -> None:
 
 
 def _validar_stock(producto: dict, cantidad: int) -> None:
+    """Comprueba que la cantidad entre en el stock disponible.
+
+    NULL no es cero: se informa como stock sin inicializar. No descuenta
+    unidades.
+
+    Excepciones:
+        VentaError: stock ausente, sin existencias o insuficiente.
+    """
     if producto["stock_actual"] is None:
         raise VentaError("Stock sin inicializar.")
     disponible = _entero(producto["stock_actual"])
@@ -392,6 +533,10 @@ def ceil_div(total: int, tamanio: int) -> int:
 
 
 def _normalizar(valor) -> str:
+    """Minúsculas sin tildes, con decimales unificados y dígitos separados.
+
+    No aplica sinónimos. None se convierte en texto vacío.
+    """
     if valor is None:
         return ""
     texto = unicodedata.normalize("NFD", str(valor))
@@ -435,6 +580,14 @@ def _puede_aumentar(cantidad: int, fila: dict) -> bool:
 
 
 def _clave_orden(nivel: int, fila: dict, consulta_tokens: list[str]) -> tuple:
+    """Arma la clave de ordenamiento sin modificar la fila.
+
+    La disponibilidad la define _esta_disponible: venta por unidad, precio
+    configurado y stock inicializado mayor que cero. Con dos o más palabras,
+    el nivel textual va antes que esa disponibilidad. Con una palabra, las
+    coincidencias claras comparten banda y dentro de ella se prioriza el
+    producto disponible.
+    """
     disponible = 0 if _esta_disponible(fila) else 1
     nombre = _normalizar(fila.get("descripcion"))
     identificador = fila["producto_id"]
@@ -510,6 +663,7 @@ def _tokens(texto: str) -> list[str]:
 
 
 def _esta_disponible(fila: dict) -> bool:
+    """Exige venta por unidad, precio configurado y stock inicializado mayor que cero."""
     if fila.get("tipo_venta") != "UNIDAD" or fila.get("precio_venta_actual") is None:
         return False
     if fila.get("stock_actual") is None:
@@ -518,6 +672,13 @@ def _esta_disponible(fila: dict) -> bool:
 
 
 def _nivel_coincidencia(consulta: str, fila: dict) -> int | None:
+    """Mide la cercanía textual. Un número menor es una coincidencia mejor.
+
+    Usa la descripción, la marca original, la marca comercial verificada y
+    la presentación. 0 es el nombre exacto, 50 la marca exacta, 100 un
+    prefijo, 200 todas las palabras y 400 un parecido de una letra. None
+    significa que no coincide. No mira el stock.
+    """
     if not consulta:
         return None
     nombre = _normalizar(fila.get("descripcion"))
@@ -585,6 +746,14 @@ def _distancia(izquierdo: str, derecho: str) -> int:
 
 
 def _cantidad_unidad(valor) -> int:
+    """Exige un entero de unidades mayor que cero.
+
+    Cero, negativos y fracciones se rechazan. La eliminación de una línea en
+    cero la resuelve editar_cantidad antes de llamar a esta función.
+
+    Excepciones:
+        VentaError: la cantidad está vacía o no es un entero positivo.
+    """
     if valor is None or str(valor).strip() == "":
         raise VentaError("La cantidad es obligatoria.")
     limpio = str(valor).strip().replace(",", ".")

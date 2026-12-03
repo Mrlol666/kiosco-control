@@ -1,3 +1,5 @@
+"""Operaciones de stock y su historial sobre la base operacional."""
+
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
@@ -39,6 +41,15 @@ UNIDADES_ENTRADA = {"G", "KG"}
 
 
 class InventarioError(Exception):
+    """Error del servicio de inventario, con mensajes para mostrar al usuario.
+
+    No revierte transacciones por sí misma. El rollback lo hace _ejecutar
+    después de haber iniciado la transacción.
+
+    Atributos:
+        mensajes: textos para mostrar al usuario.
+    """
+
     def __init__(self, mensajes: str | list[str]):
         if isinstance(mensajes, str):
             mensajes = [mensajes]
@@ -47,6 +58,13 @@ class InventarioError(Exception):
 
 
 def permisos(stock_actual, activo) -> dict:
+    """Indica qué operaciones permite el estado actual, sin escribir.
+
+    NULL significa que el stock no fue inicializado. Cero ya está
+    inicializado y no habilita un nuevo stock inicial. Un producto inactivo
+    no puede inicializar ni reponer; sí puede ajustar o descontar si el
+    stock ya existe.
+    """
     inicializado = stock_actual is not None
     esta_activo = activo == 1
     return {
@@ -58,6 +76,16 @@ def permisos(stock_actual, activo) -> dict:
 
 
 def cantidad_interna(texto, tipo_venta: str, unidad_entrada: str | None, *, modo: str) -> int:
+    """Convierte la cantidad ingresada a unidades o a gramos enteros.
+
+    No abre una transacción. En PESO, KG se multiplica por 1000. La
+    reposición y el descuento exigen una cantidad mayor que cero. El ajuste
+    rechaza un stock real negativo y admite cero. El stock inicial admite
+    cero y rechaza negativos.
+
+    Excepciones:
+        InventarioError: cantidad vacía, no numérica o incompatible con el modo.
+    """
     numero = _decimal_usuario(texto, _mensaje_vacio(modo))
     if modo == "reposicion":
         if numero <= 0:
@@ -87,6 +115,11 @@ def cantidad_interna(texto, tipo_venta: str, unidad_entrada: str | None, *, modo
 
 
 def listar(q=None, estado=None, activo=None, tipo=None, page=None, page_size=50) -> dict:
+    """Lista el inventario paginado. Solo lee la base operacional.
+
+    estado distingue sin inicializar, sin existencias, con existencias y
+    stock bajo. Un código de 8, 12 o 13 dígitos se busca de forma exacta.
+    """
     consulta = (q or "").strip()
     estado_stock = _estado_stock(estado)
     estado_producto = _estado_producto(activo)
@@ -127,6 +160,7 @@ def listar(q=None, estado=None, activo=None, tipo=None, page=None, page_size=50)
 
 
 def obtener(producto_id: int) -> dict | None:
+    """Devuelve el producto presentado para inventario, o None si no existe."""
     fila = inventario_repo.obtener_producto(producto_id)
     if fila is None:
         return None
@@ -134,6 +168,10 @@ def obtener(producto_id: int) -> dict | None:
 
 
 def listar_movimientos(producto_id: int, page=None, page_size=50) -> dict | None:
+    """Devuelve el historial paginado del producto, o None si no existe.
+
+    No crea ni modifica movimientos.
+    """
     producto = obtener(producto_id)
     if producto is None:
         return None
@@ -158,6 +196,15 @@ def listar_movimientos(producto_id: int, page=None, page_size=50) -> dict | None
 
 
 def registrar_stock_inicial(producto_id: int, datos: dict) -> None:
+    """Registra el primer stock cuando stock_actual es NULL.
+
+    Admite cero. Exige producto activo. Guarda un ajuste con motivo
+    STOCK_INICIAL en la misma transacción que el nuevo stock.
+
+    Excepciones:
+        InventarioError: producto inexistente, inactivo, ya inicializado o
+        cantidad inválida.
+    """
     producto = _requerir_producto(producto_id)
     cantidad = cantidad_interna(
         datos.get("cantidad"),
@@ -189,6 +236,16 @@ def registrar_stock_inicial(producto_id: int, datos: dict) -> None:
 
 
 def reponer(producto_id: int, datos: dict) -> None:
+    """Suma mercadería a un stock ya inicializado.
+
+    Exige producto activo y una cantidad mayor que cero. Registra una
+    entrada con motivo REPOSICION. No reemplaza el stock por la cantidad
+    recibida.
+
+    Excepciones:
+        InventarioError: falta el stock inicial, el producto está inactivo
+        o la cantidad no es válida.
+    """
     producto = _requerir_producto(producto_id)
     cantidad = cantidad_interna(
         datos.get("cantidad"),
@@ -221,6 +278,16 @@ def reponer(producto_id: int, datos: dict) -> None:
 
 
 def ajustar(producto_id: int, datos: dict) -> None:
+    """Reemplaza el stock por el recuento real informado.
+
+    El usuario no ingresa la diferencia. El movimiento guarda esa diferencia,
+    positiva o negativa, con motivo DIFERENCIA_INVENTARIO. Una diferencia de
+    cero se rechaza. También puede usarse en un producto inactivo.
+
+    Excepciones:
+        InventarioError: stock sin inicializar, recuento igual al registrado
+        o cantidad inválida.
+    """
     producto = _requerir_producto(producto_id)
     stock_real = cantidad_interna(
         datos.get("stock_real"),
@@ -255,6 +322,15 @@ def ajustar(producto_id: int, datos: dict) -> None:
 
 
 def descontar(producto_id: int, datos: dict) -> None:
+    """Resta una cantidad positiva por rotura, vencimiento, merma, consumo u otro.
+
+    El movimiento se guarda en negativo con tipo AJUSTE. El resultado no
+    puede ser negativo. No usa el motivo de diferencia de inventario. También
+    puede usarse en un producto inactivo.
+
+    Excepciones:
+        InventarioError: motivo inválido, stock insuficiente o sin inicializar.
+    """
     producto = _requerir_producto(producto_id)
     cantidad = cantidad_interna(
         datos.get("cantidad"),
@@ -287,6 +363,15 @@ def descontar(producto_id: int, datos: dict) -> None:
 
 
 def _ejecutar(operacion) -> None:
+    """Ejecuta una operación de stock dentro de una transacción inmediata.
+
+    begin_immediate queda fuera del bloque que captura errores. Una vez
+    iniciada la transacción, la operación y su confirmación están protegidas:
+    InventarioError u otro error revierten juntos el stock y el movimiento.
+
+    Excepciones:
+        InventarioError: el error original o un fallo genérico de guardado.
+    """
     begin_immediate()
     try:
         operacion()
@@ -308,6 +393,10 @@ def _guardar(
     unidad: str,
     motivo: str,
 ) -> None:
+    """Actualiza el stock e inserta el movimiento, sin abrir otra transacción.
+
+    Debe llamarse desde una operación ya envuelta por _ejecutar.
+    """
     inventario_repo.actualizar_stock(producto_id, stock)
     inventario_repo.insertar_movimiento(
         producto_id=producto_id,
@@ -347,6 +436,15 @@ def _mensaje_vacio(modo: str) -> str:
 
 
 def _decimal_usuario(texto, mensaje_vacio: str) -> Decimal:
+    """Interpreta una cantidad decimal ingresada por el usuario.
+
+    Acepta un signo inicial positivo o negativo y un solo separador decimal,
+    que puede ser coma o punto. El modo de cantidad_interna decide después si
+    ese signo o esa cantidad son válidos. No escribe en la base.
+
+    Excepciones:
+        InventarioError: valor vacío o con un formato no numérico.
+    """
     if texto is None:
         raise InventarioError(mensaje_vacio)
     limpio = str(texto).strip()
@@ -419,6 +517,11 @@ def _busqueda(consulta: str) -> tuple[str | None, str | None]:
 
 
 def _estado_de_stock(stock_actual, stock_minimo) -> str:
+    """Describe el stock: sin inicializar, sin existencias, bajo o disponible.
+
+    NULL no es cero. Cero es stock inicializado sin existencias. Solo lee
+    los valores recibidos.
+    """
     if stock_actual is None:
         return "Sin stock inicial"
     cantidad = _entero_guardado(stock_actual)

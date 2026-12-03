@@ -1,3 +1,5 @@
+"""Reglas del catálogo: validación, presentación y cambios que no mueven stock."""
+
 from __future__ import annotations
 
 import sqlite3
@@ -37,6 +39,12 @@ EXPLICACIONES_CALIDAD = {
 
 
 class ProductoError(Exception):
+    """Error de validación o de guardado de un producto.
+
+    Atributos:
+        mensajes: textos para mostrar al usuario.
+    """
+
     def __init__(self, mensajes: str | list[str]):
         if isinstance(mensajes, str):
             mensajes = [mensajes]
@@ -45,15 +53,18 @@ class ProductoError(Exception):
 
 
 def parece_ean_completo(consulta: str) -> bool:
+    """Indica si el texto es un código numérico de 8, 12 o 13 dígitos."""
     texto = consulta.strip()
     return texto.isdigit() and len(texto) in LARGOS_CODIGO_COMPLETO
 
 
 def unidad_stock_para(tipo_venta: str) -> str:
+    """Devuelve G para PESO y UNIDAD para cualquier otro tipo."""
     return "G" if tipo_venta == "PESO" else "UNIDAD"
 
 
 def patron_like(consulta: str) -> str:
+    """Arma un patrón LIKE que escapa %, _ y el carácter de escape."""
     escaped = (
         consulta.replace(LIKE_ESCAPE, LIKE_ESCAPE + LIKE_ESCAPE)
         .replace("%", LIKE_ESCAPE + "%")
@@ -63,6 +74,7 @@ def patron_like(consulta: str) -> str:
 
 
 def normalizar_tipo(tipo: str | None) -> str:
+    """Acepta UNIDAD, PESO o todos. Cualquier otro valor queda en todos."""
     if not tipo:
         return "todos"
     valor = tipo.strip()
@@ -73,6 +85,7 @@ def normalizar_tipo(tipo: str | None) -> str:
 
 
 def normalizar_estado(estado: str | None) -> str:
+    """Acepta activos, inactivos o todos. Si falta o no es válido, usa activos."""
     if not estado:
         return "activos"
     valor = estado.strip().lower()
@@ -80,6 +93,7 @@ def normalizar_estado(estado: str | None) -> str:
 
 
 def normalizar_pagina(page: str | int | None) -> int:
+    """Devuelve un número de página mayor o igual que 1."""
     try:
         numero = int(page)
     except (TypeError, ValueError):
@@ -100,6 +114,7 @@ def _tipo_sql(tipo: str) -> str | None:
 
 
 def format_precio(valor) -> str:
+    """Formatea un importe o devuelve «Sin configurar» si es None."""
     if valor is None:
         return "Sin configurar"
     numero = round(float(valor), 2)
@@ -115,6 +130,7 @@ def format_precio(valor) -> str:
 
 
 def format_precio_con_unidad(valor, tipo_venta: str | None, *, vacio: str = "Sin configurar") -> str:
+    """Muestra el precio y, si la venta es por peso, agrega «/ kg»."""
     if valor is None:
         return vacio
     texto = format_precio(valor)
@@ -124,6 +140,7 @@ def format_precio_con_unidad(valor, tipo_venta: str | None, *, vacio: str = "Sin
 
 
 def format_tipo_venta(tipo_venta: str | None) -> str:
+    """Traduce UNIDAD y PESO a un texto visible."""
     if tipo_venta == "PESO":
         return "Por peso"
     if tipo_venta == "UNIDAD":
@@ -132,6 +149,7 @@ def format_tipo_venta(tipo_venta: str | None) -> str:
 
 
 def format_unidad_stock(unidad_stock: str | None) -> str:
+    """Traduce G y UNIDAD a gramos o unidades."""
     if unidad_stock == "G":
         return "Gramos"
     if unidad_stock == "UNIDAD":
@@ -140,6 +158,7 @@ def format_unidad_stock(unidad_stock: str | None) -> str:
 
 
 def format_alcance(valor: str | None) -> str:
+    """Traduce LOCAL y NACIONAL. Un valor vacío se muestra como raya."""
     if valor is None or str(valor).strip() == "":
         return "—"
     if valor == "LOCAL":
@@ -150,6 +169,7 @@ def format_alcance(valor: str | None) -> str:
 
 
 def presentar_calidad(valor: str | None) -> dict:
+    """Devuelve la etiqueta y la explicación de calidad_dato, sin modificar el código."""
     if valor is None or str(valor).strip() == "":
         return {"etiqueta": "—", "explicacion": None}
     codigo = str(valor)
@@ -163,6 +183,7 @@ def presentar_calidad(valor: str | None) -> dict:
 
 
 def format_gramos(valor) -> str:
+    """Muestra gramos, o kilogramos cuando la cantidad llega a 1000 g."""
     gramos = float(valor)
     if gramos >= 1000:
         kilos = gramos / 1000.0
@@ -176,6 +197,7 @@ def format_gramos(valor) -> str:
 
 
 def format_cantidad(valor, tipo_venta: str | None) -> str:
+    """Muestra unidades o, si el tipo es PESO, la cantidad guardada en gramos."""
     if tipo_venta == "PESO":
         return format_gramos(valor)
     numero = int(valor) if float(valor).is_integer() else valor
@@ -185,6 +207,7 @@ def format_cantidad(valor, tipo_venta: str | None) -> str:
 
 
 def format_stock(valor, tipo_venta: str | None, *, es_stock_actual: bool = True) -> str:
+    """Distingue un stock actual NULL de un mínimo todavía no cargado."""
     if valor is None:
         return "Sin stock inicial" if es_stock_actual else "Sin mínimo cargado"
     return format_cantidad(valor, tipo_venta)
@@ -252,6 +275,20 @@ def _presentar_detalle(fila: dict) -> dict:
 
 
 def listar(q=None, tipo=None, estado=None, page=None, page_size=50) -> dict:
+    """Lista el catálogo paginado, sin escribir en la base.
+
+    Parámetros:
+        q: descripción, marca o código. Si tiene 8, 12 o 13 dígitos se busca
+            el EAN exacto y se conservan los ceros. Si no, se usa una búsqueda
+            parcial.
+        tipo: UNIDAD, PESO o todos.
+        estado: activos, inactivos o todos.
+        page: página, desde 1.
+        page_size: tamaño de página. Un valor no positivo vuelve a 50.
+
+    Retorna:
+        Ítems presentados, totales y los filtros ya normalizados.
+    """
     consulta = (q or "").strip()
     tipo_norm = normalizar_tipo(tipo)
     estado_norm = normalizar_estado(estado)
@@ -304,6 +341,10 @@ def listar(q=None, tipo=None, estado=None, page=None, page_size=50) -> dict:
 
 
 def obtener(producto_id: int) -> dict | None:
+    """Devuelve el detalle presentado o None si el producto no existe.
+
+    No modifica la base. El código se muestra como texto.
+    """
     fila = productos_repo.obtener_por_id(producto_id)
     if fila is None:
         return None
@@ -311,6 +352,7 @@ def obtener(producto_id: int) -> dict | None:
 
 
 def obtener_metricas() -> dict:
+    """Devuelve los conteos del inicio. Solo lee la base operacional."""
     return productos_repo.obtener_metricas()
 
 
@@ -322,6 +364,14 @@ def _texto_opcional(valor) -> str | None:
 
 
 def _parsear_no_negativo(valor, nombre: str, obligatorio: bool = False):
+    """Interpreta un número no negativo sin guardar nada.
+
+    Acepta una coma decimal cuando no hay punto. Un valor vacío y opcional
+    devuelve None sin error. No exige que el número sea entero.
+
+    Retorna:
+        Una tupla (número, None) o (None, mensaje).
+    """
     if valor is None:
         texto = ""
     else:
@@ -357,6 +407,14 @@ def _incrementar_codigo(codigo: str) -> str:
 
 
 def generar_codigo_interno() -> str:
+    """Elige el próximo código interno libre, sin insertar el producto.
+
+    Empieza en 9990000000001 y avanza como texto de 13 dígitos para no perder
+    ceros. No reutiliza un código ya ocupado.
+
+    Excepciones:
+        ProductoError: no quedan códigos dentro del rango interno.
+    """
     ultimo = productos_repo.max_codigo_interno()
     candidato = CODIGO_INTERNO_INICIAL if ultimo is None else _incrementar_codigo(ultimo)
     while productos_repo.existe_codigo(candidato):
@@ -367,12 +425,25 @@ def generar_codigo_interno() -> str:
 
 
 def _validar_codigo_ingresado(codigo: str) -> str | None:
+    """Exige 8, 12 o 13 dígitos, sin convertir el texto a número.
+
+    No verifica el dígito de control. Retorna el mensaje de error o None.
+    """
     if not codigo.isdigit() or len(codigo) not in LARGOS_CODIGO_COMPLETO:
         return "El código debe tener 8, 12 o 13 dígitos numéricos. Conservá los ceros."
     return None
 
 
 def _validar_campos_comunes(datos: dict) -> tuple[dict, list[str]]:
+    """Normaliza descripción, tipo, precios y stock mínimo.
+
+    UNIDAD guarda la unidad de stock UNIDAD. PESO guarda G. El stock actual
+    no forma parte de estos datos: no se lee ni se escribe aquí. El código
+    tampoco se valida en esta función.
+
+    Retorna:
+        Campos normalizados y la lista de errores. No lanza ProductoError.
+    """
     errores: list[str] = []
     descripcion = _texto_opcional(datos.get("descripcion"))
     if not descripcion:
@@ -417,6 +488,15 @@ def _validar_campos_comunes(datos: dict) -> tuple[dict, list[str]]:
 
 
 def crear(datos: dict) -> int:
+    """Inserta un producto manual y devuelve su identificador.
+
+    El EAN ingresado se guarda como texto, con sus ceros. Si no hay código,
+    se genera uno interno. El precio de venta queda confirmado. El de compra
+    queda confirmado solo si se informó. No inicializa stock_actual.
+
+    Excepciones:
+        ProductoError: datos inválidos o código ya usado.
+    """
     normalizado, errores = _validar_campos_comunes(datos)
     codigo = _texto_opcional(datos.get("codigo_ean"))
     if codigo:
@@ -454,6 +534,16 @@ def _valores_distintos(actual, nuevo) -> bool:
 
 
 def editar(producto_id: int, datos: dict) -> None:
+    """Actualiza los datos editables del producto, sin tocar el código ni el stock.
+
+    Si cambia el precio de venta, queda confirmado. Si cambia el de compra,
+    queda confirmado cuando el nuevo valor no es vacío. La forma de venta
+    solo puede cambiar si el producto no tiene movimientos.
+
+    Excepciones:
+        ProductoError: el producto no existe, los datos no son válidos o la
+        forma de venta no puede cambiar.
+    """
     actual = productos_repo.obtener_por_id(producto_id)
     if actual is None:
         raise ProductoError("El producto no existe.")
@@ -491,6 +581,14 @@ def editar(producto_id: int, datos: dict) -> None:
 
 
 def actualizar_precio_venta(producto_id: int, precio) -> None:
+    """Actualiza solo el precio de venta y lo marca como confirmado.
+
+    Abre su propia transacción. No modifica el stock ni el resto del producto.
+
+    Excepciones:
+        ProductoError: el producto no existe, el precio no es válido o no se
+        pudo guardar.
+    """
     if productos_repo.obtener_por_id(producto_id) is None:
         raise ProductoError("El producto no existe.")
     valor, error = _parsear_no_negativo(precio, "El precio de venta", obligatorio=True)
@@ -509,12 +607,22 @@ def actualizar_precio_venta(producto_id: int, precio) -> None:
 
 
 def desactivar(producto_id: int) -> None:
+    """Marca el producto como inactivo. No lo borra ni cambia su stock.
+
+    Excepciones:
+        ProductoError: el producto no existe.
+    """
     if productos_repo.obtener_por_id(producto_id) is None:
         raise ProductoError("El producto no existe.")
     productos_repo.actualizar_activo(producto_id, 0)
 
 
 def reactivar(producto_id: int) -> None:
+    """Vuelve a marcar el producto como activo, sin cambiar su stock.
+
+    Excepciones:
+        ProductoError: el producto no existe.
+    """
     if productos_repo.obtener_por_id(producto_id) is None:
         raise ProductoError("El producto no existe.")
     productos_repo.actualizar_activo(producto_id, 1)

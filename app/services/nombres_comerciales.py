@@ -107,12 +107,24 @@ POR_EAN = {
 
 
 def marca_visible(marca, codigo_ean=None) -> str:
+    """Devuelve el nombre comercial verificado para ese EAN.
+
+    Una correspondencia verificada tiene prioridad sobre la marca original,
+    aunque esa marca sea None o esté vacía. Si el EAN no tiene
+    correspondencia, devuelve la marca original sin espacios laterales, o una
+    cadena vacía cuando no hay marca. No escribe en el catálogo.
+    """
     original = "" if marca is None else str(marca).strip()
     ean = "" if codigo_ean is None else str(codigo_ean).strip()
     return POR_EAN.get(ean, original)
 
 
 def texto_marcas(marca, codigo_ean=None) -> str:
+    """Junta la marca original y la visible para poder buscar por las dos.
+
+    Si no hay correspondencia, o si el nombre visible solo cambia mayúsculas,
+    devuelve la marca original. No modifica los datos guardados.
+    """
     original = "" if marca is None else str(marca).strip()
     visible = marca_visible(original, codigo_ean)
     if not visible or visible.casefold() == original.casefold():
