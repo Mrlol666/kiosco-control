@@ -772,6 +772,84 @@ body {
     border-color: #8a5a12;
 }
 
+/* v0.4: confirmación sencilla, usable desde la pantalla del celular. */
+.venta-cierre {
+    display: block;
+    border-color: #2c3d2f;
+    padding: 1rem;
+}
+
+.venta-cierre-total {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    font-weight: 600;
+}
+
+.venta-cierre-total strong {
+    font-size: 1.6rem;
+}
+
+.venta-medios-pago {
+    border: 0;
+    padding: 0;
+    margin: 0.9rem 0;
+    min-width: 0;
+}
+
+.venta-medios-pago legend {
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+}
+
+.venta-medios-opciones {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 0.55rem;
+}
+
+.venta-medio-opcion {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    border: 1px solid #c9cfc7;
+    border-radius: 9px;
+    padding: 0.7rem;
+    min-height: 3rem;
+    cursor: pointer;
+}
+
+.venta-medio-opcion:has(input:checked) {
+    border: 2px solid #2c3d2f;
+    background: #edf5ea;
+}
+
+.venta-medio-opcion input {
+    accent-color: #2c3d2f;
+}
+
+.venta-medios-secundarios {
+    grid-column: 1 / -1;
+    margin: 0.2rem 0 0;
+    color: #5c5c5c;
+    font-size: 0.9rem;
+}
+
+.venta-cierre-botones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+@media (max-width: 480px) {
+    .venta-cierre-botones .button {
+        width: 100%;
+        text-align: center;
+    }
+}
+
 .button-danger {
     background: #fff;
     color: #8a1f1f;

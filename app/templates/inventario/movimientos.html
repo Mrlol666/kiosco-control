@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Movimientos — {{ producto.descripcion_mostrar }}{% endblock %}
+{% block title %}Movimientos — {{ producto.nombre_con_presentacion }}{% endblock %}
 
 {% block content %}
 {% set fallback_endpoint = "inventario.listado" %}
@@ -9,7 +9,7 @@
 {% include "partials/retorno.html" %}
 
 <section class="panel">
-    <h1>{{ producto.descripcion_mostrar }}</h1>
+    <h1>{{ producto.nombre_con_presentacion }}</h1>
     <p class="muted">
         Código <span class="ean">{{ producto.codigo_ean }}</span>
         · {{ producto.tipo_venta_mostrar }}

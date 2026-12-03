@@ -7,6 +7,8 @@ from math import ceil
 
 from app.db import begin_immediate, commit_transaccion, rollback_transaccion
 from app.repositories import productos as productos_repo
+from app.services.presentaciones import formatear_presentacion, nombre_con_presentacion
+
 from app.services.nombres_comerciales import (
     coincide_consulta,
     descripcion_visible,
@@ -246,6 +248,8 @@ def _presentar_listado(fila: dict) -> dict:
         item["codigo_ean"], item.get("origen_catalogo")
     )
     item["descripcion_mostrar"] = descripcion_visible(item)
+    item["presentacion_mostrar"] = formatear_presentacion(item)
+    item["nombre_con_presentacion"] = nombre_con_presentacion(item)
     item["marca_mostrar"] = marca_visible(item)
     return item
 

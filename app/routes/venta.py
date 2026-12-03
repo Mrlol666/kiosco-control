@@ -1,6 +1,11 @@
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
-from app.forms import LineaVentaForm, PendienteVentaForm, PrecioVentaForm
+from app.forms import (
+    ConfirmarVentaForm,
+    LineaVentaForm,
+    PendienteVentaForm,
+    PrecioVentaForm,
+)
 from app.services import inventario as inventario_service
 from app.services import venta as venta_service
 from app.services.inventario import InventarioError
@@ -65,6 +70,8 @@ def inicio():
         form_linea=LineaVentaForm(),
         form_pendiente=PendienteVentaForm(),
         form_precio=PrecioVentaForm(),
+        form_confirmacion=ConfirmarVentaForm(),
+        medios_pago=venta_service.listar_medios_pago(),
         confirmar=request.args.get("confirmar") or "",
         pendiente_id=_entero(request.args.get("pendiente")),
         precio_id=_entero(request.args.get("precio")),
@@ -104,6 +111,36 @@ def agregar():
             except VentaError as error:
                 _mensajes(error)
     return _volver(vista="actual")
+
+
+@bp.post("/confirmar")
+def confirmar_venta():
+    """El identificador enviado debe coincidir con el carrito de la sesión."""
+    form = ConfirmarVentaForm()
+    if not form.validate_on_submit():
+        flash("No se pudo validar la confirmación de la venta.", "error")
+        return _volver(vista="actual", confirmar="cierre")
+    carrito_id = _entero(form.carrito_id.data)
+    medio_pago_id = _entero(form.medio_pago_id.data)
+    if carrito_id is None or carrito_id <= 0 or carrito_id != _entero(
+        session.get(CLAVE_SESION)
+    ):
+        flash("El carrito ya no es la venta actual. Revisá la pantalla.", "error")
+        return _volver(vista="actual")
+    try:
+        resultado = venta_service.confirmar_venta(carrito_id, medio_pago_id)
+    except VentaError as error:
+        _mensajes(error)
+        return _volver(vista="actual", confirmar="cierre")
+
+    session.pop(CLAVE_SESION, None)
+    flash(
+        f"Venta N.º {resultado['venta_id']} confirmada · "
+        f"{resultado['medio_pago']} · {resultado['total_mostrar']}. "
+        "Stock descontado y movimiento registrado.",
+        "ok",
+    )
+    return _volver(vista="actual", q="")
 
 
 def _pagina() -> int:

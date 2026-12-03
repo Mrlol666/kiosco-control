@@ -77,6 +77,10 @@ def ruta_sql_carrito() -> Path:
     return Path(__file__).resolve().parents[1] / "scripts" / "sql" / "001_carrito.sql"
 
 
+def ruta_sql_medios_pago() -> Path:
+    return Path(__file__).resolve().parents[1] / "scripts" / "sql" / "002_medios_pago.sql"
+
+
 def aplicar_estructura_v03(db_path: Path | str, seed_path: Path | str | None = None) -> None:
     """Crea las tablas del carrito si faltan. No borra datos ni toca la seed."""
     destino = _as_path(db_path)
@@ -97,13 +101,34 @@ def aplicar_estructura_v03(db_path: Path | str, seed_path: Path | str | None = N
         conexion.close()
 
 
+def aplicar_estructura_v04(db_path: Path | str, seed_path: Path | str | None = None) -> None:
+    """Asegura el carrito y los cuatro medios sin reemplazar datos operativos."""
+    destino = _as_path(db_path)
+    if seed_path is not None:
+        assert_operational_db(destino, seed_path)
+    aplicar_estructura_v03(destino, seed_path)
+    sql = ruta_sql_medios_pago().read_text(encoding="utf-8")
+    if "DROP TABLE" in sql.upper():
+        raise RuntimeError("La inicialización de v0.4 no puede borrar tablas.")
+    conexion = sqlite3.connect(destino)
+    try:
+        conexion.execute("PRAGMA foreign_keys = ON")
+        try:
+            conexion.executescript(sql)
+        except Exception:
+            conexion.rollback()
+            raise
+    finally:
+        conexion.close()
+
+
 def init_app(app) -> None:
     app.teardown_appcontext(close_db)
     destino = _as_path(app.config["DATABASE_PATH"])
     seed = app.config["SEED_DATABASE_PATH"]
     if not destino.is_file() or _is_seed_path(destino, seed):
         return
-    aplicar_estructura_v03(destino, seed)
+    aplicar_estructura_v04(destino, seed)
 
 
 def begin_immediate() -> None:

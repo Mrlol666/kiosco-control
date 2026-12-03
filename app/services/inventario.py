@@ -7,6 +7,8 @@ from math import ceil
 
 from app.db import begin_immediate, commit_transaccion, rollback_transaccion
 from app.repositories import inventario as inventario_repo
+from app.services.presentaciones import formatear_presentacion, nombre_con_presentacion
+
 from app.services.nombres_comerciales import (
     coincide_consulta,
     descripcion_visible,
@@ -558,6 +560,8 @@ def _presentar_producto(fila: dict) -> dict:
     item["estado_stock"] = _estado_de_stock(item.get("stock_actual"), item.get("stock_minimo"))
     item["activo_mostrar"] = "Activo" if item.get("activo") == 1 else "Inactivo"
     item["descripcion_mostrar"] = descripcion_visible(item)
+    item["presentacion_mostrar"] = formatear_presentacion(item)
+    item["nombre_con_presentacion"] = nombre_con_presentacion(item)
     item["marca_mostrar"] = marca_visible(item)
     item.update(permisos(item.get("stock_actual"), item.get("activo")))
     return item
@@ -581,6 +585,8 @@ def _cantidad_con_signo(cantidad: int, tipo_venta: str) -> str:
 
 
 def _accion_y_motivo(tipo: str | None, motivo: str | None) -> tuple[str, str]:
+    if tipo == "VENTA":
+        return "Venta", "—"
     if motivo == "STOCK_INICIAL":
         return "Stock inicial", "—"
     if motivo == "REPOSICION" or tipo == "ENTRADA":

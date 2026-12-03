@@ -89,6 +89,11 @@ class PendienteVentaForm(FlaskForm):
     confirmar = StringField("Confirmar")
 
 
+class ConfirmarVentaForm(FlaskForm):
+    carrito_id = StringField("Carrito")
+    medio_pago_id = StringField("Medio de pago")
+
+
 class DescuentoForm(FlaskForm):
     cantidad = StringField("Cantidad a descontar")
     unidad_entrada = SelectField(

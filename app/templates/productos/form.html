@@ -22,6 +22,7 @@
 
 <section class="panel">
     <h1>{{ titulo }}</h1>
+    {% if modo == "editar" and producto.presentacion_mostrar %}<p class="muted">Presentación: {{ producto.presentacion_mostrar }}</p>{% endif %}
     <p class="muted">Los campos marcados con * son obligatorios.</p>
 
     <form method="post" class="product-form">

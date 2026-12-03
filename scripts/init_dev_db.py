@@ -1,4 +1,4 @@
-"""Copia la base seed inmutable a instance/kiosco_dev.sqlite y asegura el carrito."""
+"""Crea o actualiza la base operacional sin alterar la seed."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 # La raíz debe estar en sys.path antes de importar app.
-from app.db import aplicar_estructura_v03  # noqa: E402
+from app.db import aplicar_estructura_v04  # noqa: E402
 
 SEED = ROOT / "data" / "seed" / "kiosco_merlo_sepa.sqlite"
 DEST = ROOT / "instance" / "kiosco_dev.sqlite"
@@ -26,15 +26,15 @@ def inicializar(seed: Path, dest: Path, force: bool = False) -> int:
     dest.parent.mkdir(parents=True, exist_ok=True)
 
     if dest.exists() and not force:
-        aplicar_estructura_v03(dest, seed)
+        aplicar_estructura_v04(dest, seed)
         print(
             f"Ya existe {dest}. No se reemplazaron los datos.\n"
-            "Se aseguró la estructura de v0.3."
+            "Se aseguró la estructura y los medios de pago de v0.4."
         )
         return 0
 
     shutil.copyfile(seed, dest)
-    aplicar_estructura_v03(dest, seed)
+    aplicar_estructura_v04(dest, seed)
     print(f"Base de desarrollo lista: {dest}")
     return 0
 
@@ -43,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Copia data/seed/kiosco_merlo_sepa.sqlite a instance/kiosco_dev.sqlite "
-            "y crea las tablas del carrito si faltan."
+            "y asegura el carrito y los medios de pago sin borrar datos."
         )
     )
     parser.add_argument(

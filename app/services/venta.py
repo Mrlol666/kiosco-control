@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from app.db import begin_immediate, commit_transaccion, rollback_transaccion
 from app.repositories import venta as venta_repo
+from app.services.presentaciones import formatear_presentacion
+
 from app.services.nombres_comerciales import (
     descripcion_visible,
     marca_visible,
@@ -26,6 +28,12 @@ SUSTITUCIONES = {
     "shampo": "champu",
     "sprit": "sprite",
     "fideo": "fideos",
+}
+NOMBRES_MEDIOS_PAGO = {
+    "efectivo": "Efectivo",
+    "transferencia": "Transferencia",
+    "debito": "Débito",
+    "credito": "Crédito",
 }
 
 
@@ -362,6 +370,113 @@ def leer(carrito_id: int) -> dict:
     }
 
 
+def listar_medios_pago() -> list[dict]:
+    """Opciones habilitadas. El frontend no decide cuáles son válidas."""
+    return [
+        {"medio_pago_id": medio["medio_pago_id"], "nombre": _nombre_pago(medio["nombre"])}
+        for medio in venta_repo.listar_medios_pago()
+    ]
+
+
+def confirmar_venta(carrito_id: int, medio_pago_id: int) -> dict:
+    """Cierra una venta de UNIDAD con stock y detalle histórico atómicos.
+
+    Vuelve a leer todas las líneas y los precios dentro de BEGIN IMMEDIATE.
+    El carrito se elimina junto con sus líneas solo tras registrar la venta,
+    siempre en la misma transacción: un reintento no puede venderlo dos veces.
+    """
+    try:
+        begin_immediate()
+        _requerir_en_curso(carrito_id)
+        medio = venta_repo.obtener_medio_pago(medio_pago_id)
+        if medio is None or medio["activo"] != 1 or _nombre_pago(medio["nombre"]) is None:
+            raise VentaError("Elegí un medio de pago válido y habilitado.")
+
+        lineas = venta_repo.listar_lineas(carrito_id)
+        if not lineas:
+            raise VentaError("El carrito está vacío. Agregá productos antes de confirmar.")
+
+        detalles = []
+        total = Decimal("0.00")
+        for linea in lineas:
+            if linea["activo"] != 1:
+                raise VentaError("Un producto del carrito está inactivo. Revisá la venta.")
+            if linea["tipo_venta"] != "UNIDAD" or linea["unidad_stock"] != "UNIDAD":
+                raise VentaError("La venta por peso no está disponible en esta versión.")
+            cantidad = _entero(linea["cantidad"])
+            if cantidad <= 0:
+                raise VentaError("La cantidad del carrito debe ser mayor que cero.")
+            _validar_stock(linea, cantidad)
+            precio = _importe_valido(linea["precio_venta_actual"], "precio de venta")
+            if precio != precio.quantize(Decimal("0.01")):
+                raise VentaError("El precio de venta debe tener como máximo dos decimales.")
+            costo = _importe_valido(
+                linea["precio_compra_actual"], "costo", opcional=True,
+            )
+            subtotal = (precio * cantidad).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP,
+            )
+            total += subtotal
+            detalles.append((linea["producto_id"], cantidad, precio, costo, subtotal))
+
+        total = total.quantize(Decimal("0.01"))
+        fecha_hora = ahora_local()
+        venta_id = venta_repo.crear_venta(fecha_hora, medio_pago_id, float(total))
+        for producto_id, cantidad, precio, costo, subtotal in detalles:
+            venta_repo.crear_detalle_venta(
+                venta_id=venta_id,
+                producto_id=producto_id,
+                cantidad=cantidad,
+                precio_unitario=float(precio),
+                costo_unitario=None if costo is None else float(costo),
+                subtotal=float(subtotal),
+            )
+            venta_repo.descontar_stock_venta(producto_id, cantidad)
+            venta_repo.registrar_movimiento_venta(
+                venta_id=venta_id,
+                producto_id=producto_id,
+                cantidad=cantidad,
+                fecha_hora=fecha_hora,
+            )
+        venta_repo.eliminar_carrito(carrito_id)
+        commit_transaccion()
+        return {
+            "venta_id": venta_id,
+            "medio_pago": _nombre_pago(medio["nombre"]),
+            "total": float(total),
+            "total_mostrar": format_precio(total),
+        }
+    except VentaError:
+        rollback_transaccion()
+        raise
+    except Exception:
+        rollback_transaccion()
+        raise VentaError(
+            "No se pudo confirmar la venta. No se registraron cambios."
+        ) from None
+
+
+def _importe_valido(valor, etiqueta: str, *, opcional: bool = False) -> Decimal | None:
+    if valor is None:
+        if opcional:
+            return None
+        raise VentaError(f"Un producto no tiene {etiqueta} configurado.")
+    try:
+        importe = Decimal(str(valor))
+    except (InvalidOperation, ValueError):
+        raise VentaError(f"Hay un {etiqueta} inválido. Revisá el producto.") from None
+    if not importe.is_finite() or importe < 0:
+        raise VentaError(f"Hay un {etiqueta} inválido. Revisá el producto.")
+    return importe
+
+
+def _nombre_pago(nombre: str) -> str | None:
+    """Nombres amigables sin alterar los valores/IDs de la seed."""
+    texto = unicodedata.normalize("NFD", nombre.casefold())
+    clave = "".join(letra for letra in texto if unicodedata.category(letra) != "Mn")
+    return NOMBRES_MEDIOS_PAGO.get(clave)
+
+
 def _ejecutar(operacion):
     """Ejecuta un cambio del carrito dentro de una transacción inmediata.
 
@@ -613,18 +728,7 @@ def _detalle_visible(fila: dict) -> str:
 
 
 def _presentacion(fila: dict) -> str:
-    cantidad = fila.get("cantidad_presentacion")
-    if cantidad is None:
-        return ""
-    numero = Decimal(str(cantidad))
-    if numero == numero.to_integral_value():
-        texto = str(int(numero))
-    else:
-        texto = format(numero, "f").rstrip("0").rstrip(".").replace(".", ",")
-    unidad = (fila.get("unidad_presentacion") or "").strip()
-    if unidad:
-        return f"{texto} {unidad.lower()}"
-    return texto
+    return formatear_presentacion(fila)
 
 
 def _texto_busqueda(fila: dict) -> str:

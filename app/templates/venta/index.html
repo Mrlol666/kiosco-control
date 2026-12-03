@@ -132,8 +132,44 @@
                 {% endfor %}
             </div>
 
+            {% if confirmar == 'cierre' and carrito.lineas %}
+            <section class="venta-confirmacion venta-cierre" id="confirmar-venta" aria-labelledby="titulo-confirmar-venta">
+                <h2 id="titulo-confirmar-venta">Confirmar venta</h2>
+                <p>Revisá el importe y elegí cómo pagó el cliente. Al confirmar, se registra la venta y se descuenta el stock.</p>
+                <p class="venta-cierre-total">Total a cobrar <strong>{{ carrito.total_mostrar }}</strong></p>
+                {% if carrito.requiere_correccion %}
+                <p class="venta-aviso" role="alert">El carrito tiene cantidades que superan el stock. Corregilas antes de confirmar.</p>
+                {% endif %}
+                <form class="venta-cierre-form" method="post" action="{{ url_for('venta.confirmar_venta') }}">
+                    {{ form_confirmacion.hidden_tag() }}
+                    <input type="hidden" name="carrito_id" value="{{ carrito.carrito_id }}">
+                    <fieldset class="venta-medios-pago">
+                        <legend>Medio de pago</legend>
+                        <div class="venta-medios-opciones">
+                            {% for medio in medios_pago %}
+                            {% if loop.index == 3 %}
+                            <p class="venta-medios-secundarios">Otros medios, disponibles para más adelante</p>
+                            {% endif %}
+                            <label class="venta-medio-opcion">
+                                <input type="radio" name="medio_pago_id" value="{{ medio.medio_pago_id }}" {% if loop.first %}checked{% endif %} required>
+                                <span>{{ medio.nombre }}</span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                    </fieldset>
+                    <div class="venta-cierre-botones">
+                        <button class="button" type="submit" {% if carrito.requiere_correccion or not medios_pago %}disabled{% endif %}>Confirmar y descontar stock</button>
+                        <a class="button button-secondary" href="{{ url_for('venta.inicio', vista='actual') }}">Volver al carrito</a>
+                    </div>
+                </form>
+            </section>
+            {% endif %}
+
             {% if carrito.lineas and confirmar != 'cancelar' %}
             <div class="venta-acciones">
+                {% if confirmar != 'cierre' %}
+                <a class="button" href="{{ url_for('venta.inicio', vista='actual', confirmar='cierre') }}#confirmar-venta">Cobrar / Confirmar venta</a>
+                {% endif %}
                 <details class="venta-pendiente-form">
                     <summary class="button">Dejar pendiente</summary>
                     <form method="post" action="{{ url_for('venta.dejar_pendiente', vista='actual') }}">

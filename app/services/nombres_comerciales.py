@@ -146,6 +146,25 @@ def textos_busqueda(producto: dict) -> str:
         partes.append(descripcion)
     if marca != _texto(producto.get("marca")):
         partes.append(marca)
+    cantidad = producto.get("cantidad_presentacion")
+    unidad = producto.get("unidad_presentacion")
+    if cantidad is not None and unidad:
+        from decimal import Decimal, InvalidOperation
+
+        try:
+            numero = Decimal(str(cantidad))
+        except (InvalidOperation, ValueError):
+            numero = None
+        if numero is not None and numero.is_finite() and numero > 0:
+            decimal_texto = (
+                str(int(numero)) if numero == numero.to_integral_value()
+                else format(numero, "f").rstrip("0").rstrip(".")
+            )
+            partes.append(f"{decimal_texto} {unidad}")
+            if str(unidad).upper() == "LT" and numero < 1:
+                partes.append(f"{str(int(numero * 1000))} ml")
+            elif str(unidad).upper() == "KG" and numero < 1:
+                partes.append(f"{str(int(numero * 1000))} g")
     return " ".join(str(parte) for parte in partes if parte)
 
 
@@ -155,7 +174,7 @@ def normalizar_comparacion(valor) -> str:
         return ""
     texto = unicodedata.normalize("NFD", str(valor))
     texto = "".join(caracter for caracter in texto if unicodedata.category(caracter) != "Mn")
-    return " ".join(texto.casefold().split())
+    return " ".join(texto.casefold().replace(",", ".").split())
 
 
 def coincide_consulta(producto: dict, consulta: str) -> bool:

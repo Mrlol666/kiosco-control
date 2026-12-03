@@ -4,7 +4,7 @@
 
 Kiosco Control es una aplicación web para administrar un kiosco o un pequeño comercio: el catálogo, las existencias y el armado de una venta.
 
-Está pensada para quien atiende el local y no necesita conocer el sistema por dentro. Al mismo tiempo es un proyecto universitario en desarrollo: la versión estable actual es la v0.3 y el cierre de una venta todavía no está implementado.
+Está pensada para quien atiende el local y no necesita conocer el sistema por dentro. Al mismo tiempo es un proyecto universitario en desarrollo: la versión estable actual es v0.4, que incorpora la confirmación definitiva de ventas con registro de pagos y descuento transaccional de stock.
 
 Busca ordenar tres tareas que suelen quedar en papel o en planillas separadas:
 
@@ -12,9 +12,9 @@ Busca ordenar tres tareas que suelen quedar en papel o en planillas separadas:
 - registrar el stock y cada cambio, sin editar el número a mano;
 - armar una venta y dejarla pendiente, sin descontar mercadería hasta confirmarla.
 
-- **Última versión estable:** `v0.3` — Carrito de ventas. Tag `v0.3`.
-- **Versiones anteriores:** `v0.1` y `v0.2`, también etiquetadas en Git.
-- **Próxima versión:** `v0.4` — Confirmación de ventas, medios de pago y descuento de stock.
+- **Última versión estable:** `v0.4` — Confirmación de ventas. Tag `v0.4`.
+- **Versiones anteriores:** `v0.1`, `v0.2` y `v0.3`, también etiquetadas en Git.
+- **Alcance de v0.4:** medios de pago, registro de operaciones, descuento transaccional de stock y prevención de dobles confirmaciones.
 
 ## Tecnologías
 
@@ -46,15 +46,21 @@ Algunas marcas abreviadas se muestran con el nombre comercial verificado. El val
 
 La venta por peso no entra al carrito. Queda para una versión posterior.
 
+### Confirmación de ventas (v0.4)
+
+Desde Venta, después de preparar el carrito, se puede pulsar **Cobrar / Confirmar venta** para revisar el total y elegir un medio de pago. La operación admite **Efectivo**, **Transferencia**, **Débito** y **Crédito**, en ese orden. La seed también trae `OTRO`, pero no se ofrece ni se admite en el cierre de v0.4. No se cambia el ID de ningún medio existente.
+
+Confirmar ejecuta una única transacción SQLite: vuelve a comprobar el stock y los precios, inserta `ventas` y `detalle_venta`, descuenta existencias, registra movimientos negativos `VENTA` asociados al `venta_id` y consume el carrito. El precio y el costo vigentes quedan guardados en cada detalle, sin recalcular ventas anteriores. El costo se toma de `precio_compra_actual` si existe; puede ser provisional si aún no fue confirmado por el comerciante. Si falla cualquier paso, revierte todo y conserva el carrito. Volver a enviar una confirmación ya procesada no genera una segunda venta.
+
+La venta por peso, los pagos divididos, el historial general de ventas y la anulación todavía no forman parte de v0.4. El historial de Inventario sí identifica los movimientos de tipo `VENTA`.
+
 ### Interfaz responsive
 
 La misma aplicación se usa en una computadora y en un celular. Los formularios que modifican datos tienen protección CSRF.
 
 ## Todavía no está implementado
 
-Cerrar la venta corresponde a v0.4, indicada arriba. No forma parte de lo que ya se puede usar.
-
-Según el roadmap, quedan después las ventas por peso, el historial y la anulación, los gastos y el dashboard analítico con PDF.
+Según el roadmap, quedan después las ventas por peso, el historial general de ventas y la anulación, la administración ampliada de medios de pago, los gastos y el dashboard analítico con PDF.
 
 ## Arquitectura
 
@@ -78,7 +84,7 @@ Las reglas obligatorias están en [PROJECT_RULES.md](PROJECT_RULES.md).
 
 ## Pruebas
 
-La v0.3 tiene 200 tests aprobados. Las pruebas que requieren acceso a la base de datos utilizan bases temporales aisladas y no escriben en la base de desarrollo ni en la seed. La integridad de `data/seed/kiosco_merlo_sepa.sqlite` se controla con su hash SHA-256.
+La v0.4 cuenta con 263 pruebas automatizadas que incluyen las versiones anteriores y los casos nuevos de confirmación transaccional. Las pruebas que requieren acceso a la base de datos utilizan bases temporales aisladas y no escriben en la base de desarrollo ni en la seed. La integridad de `data/seed/kiosco_merlo_sepa.sqlite` se controla con su hash SHA-256.
 
 La integración continua, definida en [`.github/workflows/ci.yml`](.github/workflows/ci.yml), comprueba automáticamente en Windows, Linux y macOS la instalación de dependencias, la inicialización de la base operacional, el funcionamiento de la página de inicio, la suite de tests y la integridad de la seed.
 
@@ -109,7 +115,7 @@ La instalación habitual de la aplicación sigue usando `requirements.txt`.
 - v0.1 — completada
 - v0.2 — completada
 - v0.3 — completada
-- v0.4 — Confirmación de ventas, medios de pago y descuento transaccional de stock
+- v0.4 — completada: confirmación de ventas, medios de pago y descuento transaccional de stock
 - v0.5 — Ventas por peso
 - v0.6 — Historial y anulación
 - v0.7 — Gastos y medios de pago
@@ -137,7 +143,7 @@ El repositorio se publica durante el desarrollo para conservar el historial del 
 
 instance/kiosco_dev.sqlite
 
-Esa base se crea con el paso de inicialización de la instalación. No hace falta ejecutar `docs/schema_kiosco.sql`.
+Esa base se crea con el paso de inicialización de la instalación. Si ya existe, la inicialización conserva sus productos, stock, carritos y ventas y asegura los medios de pago faltantes de v0.4. No hace falta ejecutar `docs/schema_kiosco.sql`.
 
 Con el tamaño y el alcance actuales, el archivo se conserva directamente en Git. Si creciera de forma considerable, se podrían evaluar Git LFS o un asset de una release.
 
@@ -198,7 +204,7 @@ Desde la raíz del proyecto, sin `--force`:
 python scripts/init_dev_db.py
 ```
 
-Si `instance/kiosco_dev.sqlite` todavía no existe, el script la copia desde la seed y agrega la estructura del carrito. Si ya existe, no reemplaza sus datos: solo asegura esa estructura.
+Si `instance/kiosco_dev.sqlite` todavía no existe, el script la copia desde la seed y agrega la estructura del carrito y de los medios de pago. Si ya existe, no reemplaza sus datos: solo asegura esa estructura de forma idempotente.
 
 `--force` sobrescribe `instance/kiosco_dev.sqlite` con una copia nueva de la seed. Eso borra los datos operativos de esa base. No modifica la seed. No se usa en una instalación habitual.
 

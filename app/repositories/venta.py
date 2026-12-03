@@ -108,7 +108,9 @@ def listar_lineas(carrito_id: int) -> list[dict]:
             productos.origen_catalogo,
             productos.activo,
             productos.stock_actual,
-            productos.precio_venta_actual
+            productos.precio_venta_actual,
+            productos.precio_compra_actual,
+            productos.unidad_stock
         FROM carrito_lineas AS lineas
         JOIN productos ON productos.producto_id = lineas.producto_id
         WHERE lineas.carrito_id = ?
@@ -234,4 +236,96 @@ def obtener_producto_para_venta(producto_id: int) -> dict | None:
             (producto_id,),
         )
         .fetchone()
+    )
+
+
+def listar_medios_pago() -> list[dict]:
+    """Solo los cuatro medios habilitados para el kiosco, sin incluir OTRO."""
+    filas = get_db().execute(
+        """
+        SELECT medio_pago_id, nombre
+        FROM medios_pago
+        WHERE activo = 1
+          AND nombre COLLATE NOCASE IN (
+              'EFECTIVO', 'TRANSFERENCIA', 'DEBITO', 'DÉBITO',
+              'CREDITO', 'CRÉDITO'
+          )
+        ORDER BY CASE
+            WHEN nombre COLLATE NOCASE = 'EFECTIVO' THEN 0
+            WHEN nombre COLLATE NOCASE = 'TRANSFERENCIA' THEN 1
+            WHEN nombre COLLATE NOCASE IN ('DEBITO', 'DÉBITO') THEN 2
+            ELSE 3 END, medio_pago_id
+        """
+    ).fetchall()
+    return [dict(fila) for fila in filas]
+
+
+def obtener_medio_pago(medio_pago_id: int) -> dict | None:
+    return _fila(
+        get_db().execute(
+            """
+            SELECT medio_pago_id, nombre, activo
+            FROM medios_pago
+            WHERE medio_pago_id = ?
+            """,
+            (medio_pago_id,),
+        ).fetchone()
+    )
+
+
+def crear_venta(fecha_hora: str, medio_pago_id: int, total: float) -> int:
+    cursor = get_db().execute(
+        """
+        INSERT INTO ventas (fecha_hora, medio_pago_id, total, estado)
+        VALUES (?, ?, ?, 'CONFIRMADA')
+        """,
+        (fecha_hora, medio_pago_id, total),
+    )
+    return int(cursor.lastrowid)
+
+
+def crear_detalle_venta(
+    *, venta_id: int, producto_id: int, cantidad: int,
+    precio_unitario: float, costo_unitario: float | None, subtotal: float,
+) -> None:
+    get_db().execute(
+        """
+        INSERT INTO detalle_venta (
+            venta_id, producto_id, cantidad, unidad_cantidad,
+            precio_venta_unitario, costo_unitario, subtotal
+        ) VALUES (?, ?, ?, 'UNIDAD', ?, ?, ?)
+        """,
+        (venta_id, producto_id, cantidad, precio_unitario, costo_unitario, subtotal),
+    )
+
+
+def descontar_stock_venta(producto_id: int, cantidad: int) -> None:
+    """Descuento protegido: nunca admite stock NULL, negativo ni otro tipo."""
+    cursor = get_db().execute(
+        """
+        UPDATE productos
+        SET stock_actual = stock_actual - ?
+        WHERE producto_id = ?
+          AND activo = 1
+          AND tipo_venta = 'UNIDAD'
+          AND unidad_stock = 'UNIDAD'
+          AND stock_actual IS NOT NULL
+          AND stock_actual >= ?
+        """,
+        (cantidad, producto_id, cantidad),
+    )
+    if cursor.rowcount != 1:
+        raise LookupError("No se pudo descontar el stock de la venta.")
+
+
+def registrar_movimiento_venta(
+    *, venta_id: int, producto_id: int, cantidad: int, fecha_hora: str,
+) -> None:
+    get_db().execute(
+        """
+        INSERT INTO movimientos_stock (
+            producto_id, fecha_hora, tipo, cantidad, unidad, motivo, venta_id
+        ) VALUES (?, ?, 'VENTA', ?, 'UNIDAD', NULL, ?)
+        """,
+        (producto_id, fecha_hora, -cantidad, venta_id),
     )

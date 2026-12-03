@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{{ producto.descripcion_mostrar }} — Kiosco Control{% endblock %}
+{% block title %}{{ producto.nombre_con_presentacion }} — Kiosco Control{% endblock %}
 
 {% block content %}
 {% set fallback_endpoint = "productos.listado" %}
@@ -8,7 +8,7 @@
 {% include "partials/retorno.html" %}
 
 <section class="panel">
-    <h1>{{ producto.descripcion_mostrar }}</h1>
+    <h1>{{ producto.nombre_con_presentacion }}</h1>
     <p class="muted">ID {{ producto.producto_id }}{% if producto.activo == 0 %} · Inactivo{% endif %}</p>
 
     <div class="actions">
@@ -53,7 +53,7 @@
         </dd>
         <dt>Descripción</dt>
         <dd>
-            {{ producto.descripcion_mostrar }}
+            {{ producto.nombre_con_presentacion }}
             {% if producto.descripcion_mostrar != producto.descripcion %}
             <span class="muted">(registro: {{ producto.descripcion }})</span>
             {% endif %}

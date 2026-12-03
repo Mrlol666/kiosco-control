@@ -103,7 +103,7 @@ El stock actual solo podrá cambiar mediante:
 - venta;
 - anulación de venta.
 
-Venta y anulación de venta se implementarán en versiones posteriores.
+La confirmación de ventas se implementó en v0.4. La anulación queda para una versión posterior.
 
 ## Precios
 
@@ -135,7 +135,7 @@ El sistema deberá generar un código interno único si el producto no posee EAN
 
 El código interno no debe colisionar con los códigos existentes.
 
-## Ventas — reglas para versiones futuras
+## Ventas — confirmación desde v0.4 y anulación futura
 
 El stock NO se modifica mientras se arma el carrito.
 
@@ -143,7 +143,7 @@ Solo se modifica al confirmar una venta.
 
 Una venta debe confirmarse dentro de una transacción SQLite.
 
-La confirmación futura deberá:
+La confirmación debe:
 
 1. crear `ventas`;
 2. crear `detalle_venta`;
@@ -171,7 +171,7 @@ y restaurar stock mediante movimientos correspondientes.
 
 Armar el carrito no modifica `stock_actual` ni crea movimientos de stock.
 
-Confirmar la venta, registrar el medio de pago y descontar el stock por esa venta corresponden a v0.4. No se implementan dentro de v0.3.
+Confirmar la venta, registrar el medio de pago y descontar el stock por esa venta se implementan desde v0.4. No forman parte de v0.3.
 
 La sesión del navegador guarda solamente el identificador del carrito activo. No guarda líneas, precios ni stock.
 
@@ -245,7 +245,7 @@ En v0.2 solamente se implementan:
 - ajuste por conteo;
 - descuento de stock.
 
-VENTA y ANULACIÓN se implementarán en versiones posteriores.
+VENTA se implementó en v0.4; ANULACIÓN permanece para una versión posterior.
 
 ### Stock inicial
 
@@ -457,7 +457,7 @@ Cada movimiento debe conservar:
 - cantidad;
 - unidad;
 - motivo;
-- venta_id cuando corresponda en versiones futuras.
+- venta_id para movimientos de venta y futuras anulaciones.
 
 ### Stock mínimo
 
@@ -498,3 +498,26 @@ continúa siendo inmutable.
 Todas las operaciones de inventario se realizan exclusivamente sobre la base operacional de `instance/`.
 
 Nunca ejecutar pruebas de escritura contra la seed.
+---
+
+## Confirmación de ventas — reglas vigentes desde v0.4
+
+- Se admiten exclusivamente ventas de productos `UNIDAD`, con stock inicializado,
+  suficiente y precio válido. Para v0.4 no se incorporan productos `PESO` al carrito.
+- Los medios de pago aceptados son EFECTIVO, TRANSFERENCIA, DEBITO y CREDITO.
+  Pueden mostrarse con tildes y nombres amigables. `OTRO` no se admite en v0.4.
+- Los identificadores originales de `medios_pago` se conservan; la inicialización
+  crea solamente los medios faltantes y no reactiva medios previamente deshabilitados.
+- La confirmación se realiza con `BEGIN IMMEDIATE`, relee el carrito y vuelve
+  a validar productos, cantidades, stock, precio y medio de pago dentro de la
+  transacción. Todas las escrituras se confirman juntas o se revierten juntas.
+- Un precio de venta se acepta solo si es no negativo, finito y tiene como
+  máximo dos decimales. El costo es opcional y se toma de `precio_compra_actual`.
+  La referencia SEPA no reemplaza un costo operacional ausente.
+- Cada movimiento de venta tiene `tipo='VENTA'`, cantidad negativa en unidades,
+  fecha y `venta_id` vinculado a su registro de venta.
+- Confirmar consume el carrito dentro de la misma transacción que guarda la
+  venta. No se permiten dobles confirmaciones: un carrito consumido no puede
+  reutilizarse. Los registros históricos de venta y movimientos no se borran.
+- Los carritos `PENDIENTE` permanecen intactos. La anulación y el historial
+  general de ventas corresponden a una versión posterior.

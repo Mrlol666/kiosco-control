@@ -57,7 +57,7 @@
                     <td class="ean" data-label="Código">{{ producto.codigo_ean }}</td>
                     <td class="cell-titulo" data-label="Descripción">
                         <a href="{{ url_for('productos.detalle', producto_id=producto.producto_id, next=retorno) }}">
-                            {{ producto.descripcion_mostrar }}
+                            {{ producto.nombre_con_presentacion }}
                         </a>
                     </td>
                     <td data-label="Marca">{{ producto.marca_mostrar or "—" }}</td>
